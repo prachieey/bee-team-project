@@ -1,12 +1,27 @@
 // src/pages/Login.jsx
-// User Login Page with password visibility toggle, accessible inline validation, and loading feedback
+// Unified User & Admin Login Page using existing JWT HTTP-only cookie authentication
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Mail, Lock, Eye, EyeOff, Wallet, ArrowRight, AlertCircle } from 'lucide-react';
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  Wallet,
+  ShieldCheck,
+  User,
+  ArrowRight,
+  AlertCircle,
+} from 'lucide-react';
 import './Auth.css';
 
 function Login({ onToast }) {
+  const location = useLocation();
+  const fromPath = location.state?.from?.pathname || '';
+  const initialMode = fromPath.startsWith('/admin') ? 'admin' : 'user';
+
+  const [loginMode, setLoginMode] = useState(initialMode); // 'user' | 'admin'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -15,8 +30,14 @@ function Login({ onToast }) {
 
   const { login } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const redirectPath = location.state?.from?.pathname || '/';
+
+  const isAdminMode = loginMode === 'admin';
+
+  const handleModeSwitch = (nextMode) => {
+    if (nextMode === loginMode) return;
+    setLoginMode(nextMode);
+    setError('');
+  };
 
   const validate = () => {
     setError('');
@@ -41,12 +62,26 @@ function Login({ onToast }) {
     if (!validate()) return;
 
     setLoading(true);
+    setError('');
     try {
-      await login(email.trim(), password);
-      onToast?.('Welcome back! Successfully logged in.', 'success');
-      navigate(redirectPath, { replace: true });
+      const userData = await login(email.trim(), password, loginMode);
+
+      if (isAdminMode) {
+        onToast?.('Administrator verified. Welcome to the Admin Console.', 'success');
+        const adminTarget = fromPath.startsWith('/admin') ? fromPath : '/admin';
+        navigate(adminTarget, { replace: true });
+      } else {
+        onToast?.('Welcome back! Successfully logged in.', 'success');
+        const userTarget = fromPath && !fromPath.startsWith('/admin') ? fromPath : '/';
+        navigate(userTarget, { replace: true });
+      }
+
+      return userData;
     } catch (err) {
-      const msg = err.response?.data?.message || 'Login failed. Please check your credentials.';
+      const msg =
+        err.response?.data?.message ||
+        err.message ||
+        'Login failed. Please check your credentials.';
       setError(msg);
     } finally {
       setLoading(false);
@@ -55,21 +90,49 @@ function Login({ onToast }) {
 
   return (
     <div className="auth-page">
-      <div className="auth-card">
+      <div className={`auth-card ${isAdminMode ? 'auth-card-admin' : ''}`}>
         {/* Brand Header */}
         <div className="auth-header-center">
-          <div className="auth-brand-badge">
-            <Wallet size={16} />
-            <span>SettleUp Finance</span>
+          <div className={`auth-brand-badge ${isAdminMode ? 'admin-badge' : ''}`}>
+            {isAdminMode ? <ShieldCheck size={16} /> : <Wallet size={16} />}
+            <span>{isAdminMode ? 'SettleUp Admin Console' : 'SettleUp Finance'}</span>
           </div>
-          <h1 className="auth-title">Good to see you again</h1>
+          <h1 className="auth-title">
+            {isAdminMode ? 'Administrator sign in' : 'Good to see you again'}
+          </h1>
           <p className="auth-subtitle">
-            Your money diary is waiting.
+            {isAdminMode
+              ? 'Sign in with an authorized administrator account.'
+              : 'Your money diary is waiting.'}
           </p>
         </div>
 
+        {/* User Login / Admin Login Toggle */}
+        <div className="auth-role-toggle" role="tablist" aria-label="Login account type">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isAdminMode}
+            className={`auth-role-tab ${!isAdminMode ? 'active' : ''}`}
+            onClick={() => handleModeSwitch('user')}
+          >
+            <User size={15} />
+            <span>User Login</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isAdminMode}
+            className={`auth-role-tab ${isAdminMode ? 'active' : ''}`}
+            onClick={() => handleModeSwitch('admin')}
+          >
+            <ShieldCheck size={15} />
+            <span>Admin Login</span>
+          </button>
+        </div>
+
         {error && (
-          <div className="form-alert error">
+          <div className="form-alert error" role="alert">
             <AlertCircle size={16} />
             <span>{error}</span>
           </div>
@@ -78,7 +141,9 @@ function Login({ onToast }) {
         <form onSubmit={handleSubmit} noValidate>
           {/* Email Address */}
           <div className="form-group" style={{ marginBottom: '1.25rem' }}>
-            <label htmlFor="login-email">Email Address</label>
+            <label htmlFor="login-email">
+              {isAdminMode ? 'Administrator Email' : 'Email Address'}
+            </label>
             <div className="input-with-icon">
               <span className="input-prefix">
                 <Mail size={16} />
@@ -86,7 +151,7 @@ function Login({ onToast }) {
               <input
                 id="login-email"
                 type="email"
-                placeholder="name@example.com"
+                placeholder={isAdminMode ? 'admin@settleup.app' : 'name@example.com'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
@@ -130,15 +195,21 @@ function Login({ onToast }) {
             disabled={loading}
           >
             {loading ? (
-              <span>Authenticating…</span>
+              <span>{isAdminMode ? 'Verifying Admin…' : 'Authenticating…'}</span>
             ) : (
               <>
-                <span>Let's go</span>
+                <span>{isAdminMode ? 'Sign in as Admin' : "Let's go"}</span>
                 <ArrowRight size={16} />
               </>
             )}
           </button>
         </form>
+
+        {isAdminMode && (
+          <p className="auth-admin-note">
+            Role privileges are verified with the backend before granting Admin Console access.
+          </p>
+        )}
 
         <p className="auth-footer">
           New here?{' '}

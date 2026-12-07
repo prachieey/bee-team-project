@@ -1,0 +1,233 @@
+/* src/components/admin/AdminCharts.css */
+
+.admin-chart-empty {
+  min-height: 200px;
+  border-radius: 18px;
+  border: 1px dashed var(--line);
+  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+.admin-bar-chart {
+  position: relative;
+  height: 220px;
+  padding: 18px 8px 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.admin-bar-chart-grid {
+  position: absolute;
+  inset: 18px 8px 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.admin-bar-grid-line {
+  height: 1px;
+  background: var(--line);
+  width: 100%;
+}
+
+.admin-bar-cols {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  height: 100%;
+}
+
+.admin-bar-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+  cursor: pointer;
+}
+
+.admin-bar-pair {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  padding-bottom: 8px;
+}
+
+.admin-bar-fill {
+  width: 100%;
+  max-width: 24px;
+  border-radius: 8px 8px 3px 3px;
+  transition: height 300ms ease, filter 160ms ease;
+}
+
+.admin-bar-col.hovered .admin-bar-fill {
+  filter: brightness(0.92);
+}
+
+.admin-bar-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.admin-chart-tooltip {
+  position: absolute;
+  bottom: calc(100% - 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: #fff;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  z-index: 15;
+  box-shadow: var(--shadow-soft);
+  pointer-events: none;
+}
+
+.admin-chart-tooltip .tooltip-title {
+  font-weight: 700;
+  color: var(--lime);
+  margin-bottom: 3px;
+}
+
+.admin-chart-tooltip .tooltip-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* SVG Area Line Chart */
+.admin-svg-chart-wrap {
+  position: relative;
+}
+
+.admin-svg-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.admin-svg-floating-stat {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  background: var(--ink);
+  color: #fff;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: var(--shadow-soft);
+  pointer-events: none;
+}
+
+.admin-svg-floating-stat strong {
+  color: var(--lime);
+}
+
+/* Donut Chart */
+.admin-donut-wrap {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+
+.admin-donut-svg-box {
+  position: relative;
+  width: 176px;
+  height: 176px;
+  flex-shrink: 0;
+}
+
+.admin-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.admin-donut-center-val {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.admin-donut-center-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.admin-donut-legend {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-donut-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  transition: border-color 150ms ease;
+}
+
+.admin-donut-legend-row.active {
+  border-color: var(--ink);
+}
+
+.admin-donut-legend-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.admin-legend-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.admin-donut-legend-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}

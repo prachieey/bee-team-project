@@ -8,8 +8,11 @@ const User   = require('../models/User');
 
 // ── Helper: sign JWT and attach as HTTP-only cookie ─────────────────────────
 const sendTokenResponse = (user, statusCode, res) => {
+  const role = user.role || 'user';
+  const isActive = user.isActive !== false;
+
   const token = jwt.sign(
-    { id: user._id },
+    { id: user._id, role },
     process.env.JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
@@ -28,9 +31,12 @@ const sendTokenResponse = (user, statusCode, res) => {
       success: true,
       token,
       user: {
-        _id:   user._id,
-        name:  user.name,
-        email: user.email,
+        _id:       user._id,
+        name:      user.name,
+        email:     user.email,
+        role,
+        isActive,
+        createdAt: user.createdAt,
       },
     });
 };
@@ -59,11 +65,13 @@ const signup = async (req, res, next) => {
     // Hash password with bcryptjs (salt rounds = 12)
     const passwordHash = await bcrypt.hash(password, 12);
 
-    // Create user
+    // Always force role: 'user' and isActive: true to prevent privilege escalation
     const user = await User.create({
-      name:  name.trim(),
-      email: email.toLowerCase().trim(),
+      name:     name.trim(),
+      email:    email.toLowerCase().trim(),
       passwordHash,
+      role:     'user',
+      isActive: true,
     });
 
     sendTokenResponse(user, 201, res);
@@ -86,6 +94,13 @@ const login = async (req, res, next) => {
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Your account has been deactivated. Please contact an administrator.',
+      });
     }
 
     const isMatch = await user.matchPassword(password);
@@ -139,9 +154,12 @@ const updateProfile = async (req, res, next) => {
     res.json({
       success: true,
       data: {
-        _id: updatedUser._id,
-        name: updatedUser.name,
-        email: updatedUser.email,
+        _id:       updatedUser._id,
+        name:      updatedUser.name,
+        email:     updatedUser.email,
+        role:      updatedUser.role || 'user',
+        isActive:  updatedUser.isActive !== false,
+        createdAt: updatedUser.createdAt,
       },
     });
   } catch (err) {

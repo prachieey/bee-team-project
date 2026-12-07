@@ -17,6 +17,7 @@ const authRoutes        = require('./routes/auth');
 const transactionRoutes = require('./routes/transactions');
 const dashboardRoutes   = require('./routes/dashboard');
 const groupRoutes       = require('./routes/groups');
+const adminRoutes       = require('./routes/admin');
 
 // ── Connect to MongoDB Atlas ──────────────────────────────────────────────────
 connectDB();
@@ -31,7 +32,7 @@ app.use(
   cors({
     origin:      process.env.CLIENT_ORIGIN || 'http://localhost:5173',
     credentials: true,   // Required for HTTP-only cookies
-    methods:     ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods:     ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
@@ -48,6 +49,7 @@ app.use('/api/auth',         authRoutes);
 app.use('/api/transactions', transactionRoutes);
 app.use('/api/dashboard',    dashboardRoutes);
 app.use('/api/groups',       groupRoutes);
+app.use('/api/admin',        adminRoutes);
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/api/health', (_req, res) => {

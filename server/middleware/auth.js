@@ -39,6 +39,13 @@ const protect = async (req, res, next) => {
       });
     }
 
+    if (req.user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Account has been deactivated. Please contact an administrator.',
+      });
+    }
+
     next();
   } catch (err) {
     return res.status(401).json({
@@ -48,4 +55,20 @@ const protect = async (req, res, next) => {
   }
 };
 
-module.exports = { protect };
+// Role-based access guard: restricts endpoints to users with specific roles
+const authorizeRoles = (...roles) => {
+  return (req, res, next) => {
+    const userRole = req.user?.role || 'user';
+    if (!req.user || !roles.includes(userRole)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied. Administrator privileges required.',
+      });
+    }
+    next();
+  };
+};
+
+const requireAdmin = authorizeRoles('admin');
+
+module.exports = { protect, authorizeRoles, requireAdmin };

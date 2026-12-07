@@ -13,6 +13,7 @@ import {
   Menu,
   X,
   Wallet,
+  ShieldCheck,
 } from 'lucide-react';
 import './Navbar.css';
 
@@ -109,6 +110,16 @@ function Navbar({ onToast }) {
             <UserCircle2 size={17} />
             <span>Profile</span>
           </NavLink>
+
+          {user?.role === 'admin' && (
+            <NavLink
+              to="/admin"
+              className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+            >
+              <ShieldCheck size={17} />
+              <span>Admin</span>
+            </NavLink>
+          )}
         </nav>
 
         {/* Right Actions: User info & Logout */}
@@ -192,6 +203,17 @@ function Navbar({ onToast }) {
             <UserCircle2 size={18} />
             <span>You</span>
           </NavLink>
+
+          {user?.role === 'admin' && (
+            <NavLink
+              to="/admin"
+              className={({ isActive }) => (isActive ? 'mobile-nav-link active' : 'mobile-nav-link')}
+              onClick={closeMobileMenu}
+            >
+              <ShieldCheck size={18} />
+              <span>Admin Console</span>
+            </NavLink>
+          )}
 
           <div className="mobile-drawer-footer">
             <button className="mobile-logout-btn" onClick={handleLogout}>

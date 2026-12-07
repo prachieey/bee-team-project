@@ -3,9 +3,11 @@
 // Demonstrates: React Router, AuthProvider, protected routes, layout composition (Lecture 48)
 
 import { useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import AdminRoute from './components/AdminRoute';
+import AdminLayout from './components/admin/AdminLayout';
 import Navbar from './components/Navbar';
 import Toast from './components/Toast';
 
@@ -19,9 +21,19 @@ import Settlement from './pages/Settlement';
 import Profile from './pages/Profile';
 import NotFound from './pages/NotFound';
 
+import AdminOverview from './pages/admin/AdminOverview';
+import AdminUsers from './pages/admin/AdminUsers';
+import AdminGroups from './pages/admin/AdminGroups';
+import AdminExpenses from './pages/admin/AdminExpenses';
+import AdminSettlements from './pages/admin/AdminSettlements';
+import AdminAnalytics from './pages/admin/AdminAnalytics';
+import AdminSettings from './pages/admin/AdminSettings';
+
 function AppContent() {
-  const { user } = useAuth();
+  const { user, loginMode } = useAuth();
+  const location = useLocation();
   const [toast, setToast] = useState(null);
+  const isAdminRoute = location.pathname.startsWith('/admin');
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
@@ -31,23 +43,43 @@ function AppContent() {
     setToast(null);
   };
 
+  const renderAdminPage = (PageComponent) => (
+    <AdminRoute>
+      <AdminLayout onToast={showToast}>
+        <PageComponent onToast={showToast} />
+      </AdminLayout>
+    </AdminRoute>
+  );
+
   return (
     <div className="app-layout">
-      {user && <Navbar onToast={showToast} />}
+      {user && !isAdminRoute && <Navbar onToast={showToast} />}
 
       <main className="app-main">
         <Routes>
           {/* Public Routes */}
           <Route
             path="/login"
-            element={user ? <Navigate to="/" replace /> : <Login onToast={showToast} />}
+            element={
+              user ? (
+                <Navigate
+                  to={
+                    location.state?.from?.pathname ||
+                    (loginMode === 'admin' && user.role === 'admin' ? '/admin' : '/')
+                  }
+                  replace
+                />
+              ) : (
+                <Login onToast={showToast} />
+              )
+            }
           />
           <Route
             path="/signup"
             element={user ? <Navigate to="/" replace /> : <Signup onToast={showToast} />}
           />
 
-          {/* Protected Routes */}
+          {/* Protected User Routes */}
           <Route
             path="/"
             element={
@@ -104,6 +136,15 @@ function AppContent() {
               </ProtectedRoute>
             }
           />
+
+          {/* Protected Admin Routes */}
+          <Route path="/admin" element={renderAdminPage(AdminOverview)} />
+          <Route path="/admin/users" element={renderAdminPage(AdminUsers)} />
+          <Route path="/admin/groups" element={renderAdminPage(AdminGroups)} />
+          <Route path="/admin/expenses" element={renderAdminPage(AdminExpenses)} />
+          <Route path="/admin/settlements" element={renderAdminPage(AdminSettlements)} />
+          <Route path="/admin/analytics" element={renderAdminPage(AdminAnalytics)} />
+          <Route path="/admin/settings" element={renderAdminPage(AdminSettings)} />
 
           {/* 404 Catch-All */}
           <Route path="*" element={<NotFound />} />

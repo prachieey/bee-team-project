@@ -10,6 +10,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser]       = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loginMode, setLoginMode] = useState('user');
 
   // On mount: verify if a valid session cookie exists
   useEffect(() => {
@@ -26,11 +27,35 @@ export function AuthProvider({ children }) {
     checkSession();
   }, []);
 
-  const login = async (email, password) => {
+  const login = async (email, password, mode = 'user') => {
     const res = await loginApi({ email, password });
-    const userData = res.data.user || res.data.data;
-    setUser(userData);
-    return userData;
+    const loginUser = res.data.user || res.data.data;
+
+    // Verify authoritative user role from the backend session
+    let verifiedUser = loginUser;
+    try {
+      const meRes = await getMe();
+      verifiedUser = meRes.data.user || meRes.data.data || loginUser;
+    } catch {
+      verifiedUser = loginUser;
+    }
+
+    if (mode === 'admin' && verifiedUser?.role !== 'admin') {
+      // Clear issued cookie immediately and deny access without setting user state
+      try {
+        await logoutApi();
+      } catch {
+        // Ignore cleanup errors
+      }
+      setUser(null);
+      const err = new Error('Access denied. Administrator privileges are required for Admin Login.');
+      err.isAdminUnauthorized = true;
+      throw err;
+    }
+
+    setLoginMode(mode);
+    setUser(verifiedUser);
+    return verifiedUser;
   };
 
   const signup = async (name, email, password, confirmPassword) => {
@@ -47,12 +72,13 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear state regardless of server response
     } finally {
+      setLoginMode('user');
       setUser(null);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, isAdmin: user?.role === 'admin', loginMode, setUser, loading, login, signup, logout }}>
       {children}
     </AuthContext.Provider>
   );

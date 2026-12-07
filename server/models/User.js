@@ -27,6 +27,15 @@ const UserSchema = new mongoose.Schema(
       required: true,
       select: false,              // Never returned in queries by default
     },
+    role: {
+      type: String,
+      enum: ['user', 'admin'],
+      default: 'user',
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
   },
   {
     timestamps: true,             // Adds createdAt and updatedAt automatically
