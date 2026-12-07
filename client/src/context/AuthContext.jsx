@@ -8,7 +8,7 @@ import { getMe, login as loginApi, signup as signupApi, logout as logoutApi } fr
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser]       = useState(null);
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loginMode, setLoginMode] = useState('user');
 
