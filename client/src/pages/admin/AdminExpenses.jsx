@@ -284,7 +284,7 @@ function AdminExpenses({ onToast }) {
                           <td>
                             <span className="admin-cell-primary">{exp.title}</span>
                             <span className="admin-cell-secondary">
-                              {exp.participants?.length || 0} participants
+                              {exp.category || 'Other'} • {exp.participants?.length || 0} participants
                               {exp.receiptImage ? ' • Receipt attached' : ''}
                             </span>
                           </td>
@@ -521,8 +521,10 @@ function AdminExpenses({ onToast }) {
                   <span>{formatCurrency(selectedExpense.totalAmount)}</span>
                 </div>
                 <div className="admin-detail-kv">
-                  <label>Split Method</label>
-                  <span style={{ textTransform: 'capitalize' }}>{selectedExpense.splitType} Split</span>
+                  <label>Split Method & Category</label>
+                  <span style={{ textTransform: 'capitalize' }}>
+                    {selectedExpense.splitType} Split • {selectedExpense.category || 'Other'}
+                  </span>
                 </div>
                 <div className="admin-detail-kv">
                   <label>Paid By</label>

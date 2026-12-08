@@ -280,6 +280,8 @@ function GroupDetails({ onToast }) {
                           <span className="meta-bullet">•</span>
                           <span>{formatDate(expense.date)}</span>
                           <span className="meta-bullet">•</span>
+                          <span className="split-type-badge">{expense.category || 'Other'}</span>
+                          <span className="meta-bullet">•</span>
                           <span className="split-type-badge">{expense.splitType} split</span>
                         </div>
                       </div>

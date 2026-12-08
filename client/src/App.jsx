@@ -18,6 +18,7 @@ import Transactions from './pages/Transactions';
 import Groups from './pages/Groups';
 import GroupDetails from './pages/GroupDetails';
 import Settlement from './pages/Settlement';
+import FinancialInsights from './pages/FinancialInsights';
 import Profile from './pages/Profile';
 import NotFound from './pages/NotFound';
 
@@ -125,6 +126,14 @@ function AppContent() {
             element={
               <ProtectedRoute>
                 <Settlement onToast={showToast} />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/insights"
+            element={
+              <ProtectedRoute>
+                <FinancialInsights onToast={showToast} />
               </ProtectedRoute>
             }
           />

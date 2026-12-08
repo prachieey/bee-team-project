@@ -14,6 +14,7 @@ import {
   X,
   Wallet,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import './Navbar.css';
 
@@ -101,6 +102,14 @@ function Navbar({ onToast }) {
           >
             <Scale size={17} />
             <span>Settlement</span>
+          </NavLink>
+
+          <NavLink
+            to="/insights"
+            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+          >
+            <Sparkles size={17} />
+            <span>Insights</span>
           </NavLink>
 
           <NavLink
@@ -193,6 +202,15 @@ function Navbar({ onToast }) {
           >
             <Scale size={18} />
             <span>Settle up</span>
+          </NavLink>
+
+          <NavLink
+            to="/insights"
+            className={({ isActive }) => (isActive ? 'mobile-nav-link active' : 'mobile-nav-link')}
+            onClick={closeMobileMenu}
+          >
+            <Sparkles size={18} />
+            <span>Financial Insights</span>
           </NavLink>
 
           <NavLink

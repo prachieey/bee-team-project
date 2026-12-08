@@ -10,6 +10,7 @@
 // makes double-deduction impossible across create, edit, and delete operations.
 
 const mongoose = require('mongoose');
+const { ALL_ACCEPTED_EXPENSE_CATEGORIES } = require('../utils/categories');
 
 // Sub-schema: one participant's share within a group expense
 const ParticipantSchema = new mongoose.Schema(
@@ -41,6 +42,14 @@ const GroupExpenseSchema = new mongoose.Schema(
       required: [true, 'Expense title is required'],
       trim: true,
       maxlength: [150, 'Title cannot exceed 150 characters'],
+    },
+    category: {
+      type: String,
+      enum: {
+        values: ALL_ACCEPTED_EXPENSE_CATEGORIES,
+        message: 'Invalid expense category',
+      },
+      default: 'Other',
     },
     totalAmount: {
       type: Number,

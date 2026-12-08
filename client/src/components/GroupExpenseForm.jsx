@@ -2,7 +2,8 @@
 // Form to add or edit an expense inside a group with live split calculation
 import { useState, useEffect } from 'react';
 import SplitCalculator from './SplitCalculator';
-import { Tag, Calendar, User, AlertCircle } from 'lucide-react';
+import { EXPENSE_CATEGORY_OPTIONS } from '../utils/categoryIcons';
+import { Tag, Calendar, User, AlertCircle, Folder } from 'lucide-react';
 
 function GroupExpenseForm({
   groupMembers = [],
@@ -12,6 +13,7 @@ function GroupExpenseForm({
   isSubmitting = false,
 }) {
   const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('Other');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [paidBy, setPaidBy] = useState('');
@@ -23,6 +25,7 @@ function GroupExpenseForm({
   useEffect(() => {
     if (initialData) {
       setTitle(initialData.title || '');
+      setCategory(initialData.category || 'Other');
       setAmount(initialData.totalAmount || '');
       setDate(
         initialData.date
@@ -44,6 +47,7 @@ function GroupExpenseForm({
       setSplitType(initialData.splitType || 'equal');
     } else {
       setTitle('');
+      setCategory('Other');
       setAmount('');
       setDate(new Date().toISOString().split('T')[0]);
       if (groupMembers.length > 0) {
@@ -114,6 +118,7 @@ function GroupExpenseForm({
 
     const payload = {
       title: title.trim(),
+      category: category || 'Other',
       totalAmount: parseFloat(amount),
       date,
       paidBy,
@@ -191,6 +196,27 @@ function GroupExpenseForm({
               {groupMembers.map((m) => (
                 <option key={m._id} value={m._id}>
                   {m.name || m.email}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Category */}
+        <div className="form-group">
+          <label htmlFor="ge-category">Category</label>
+          <div className="input-with-icon">
+            <span className="input-prefix">
+              <Folder size={15} />
+            </span>
+            <select
+              id="ge-category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              {EXPENSE_CATEGORY_OPTIONS.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
                 </option>
               ))}
             </select>

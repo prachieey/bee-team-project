@@ -13,11 +13,14 @@ const connectDB    = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 
 // ── Route imports ─────────────────────────────────────────────────────────────
-const authRoutes        = require('./routes/auth');
-const transactionRoutes = require('./routes/transactions');
-const dashboardRoutes   = require('./routes/dashboard');
-const groupRoutes       = require('./routes/groups');
-const adminRoutes       = require('./routes/admin');
+const authRoutes              = require('./routes/auth');
+const transactionRoutes       = require('./routes/transactions');
+const dashboardRoutes         = require('./routes/dashboard');
+const groupRoutes             = require('./routes/groups');
+const adminRoutes             = require('./routes/admin');
+const financialInsightsRoutes = require('./routes/financialInsights');
+const budgetRoutes            = require('./routes/budgets');
+const savingsGoalRoutes       = require('./routes/savingsGoals');
 
 // ── Connect to MongoDB Atlas ──────────────────────────────────────────────────
 connectDB();
@@ -45,11 +48,14 @@ app.use(cookieParser());          // Parse cookies
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // ── API Routes ────────────────────────────────────────────────────────────────
-app.use('/api/auth',         authRoutes);
-app.use('/api/transactions', transactionRoutes);
-app.use('/api/dashboard',    dashboardRoutes);
-app.use('/api/groups',       groupRoutes);
-app.use('/api/admin',        adminRoutes);
+app.use('/api/auth',               authRoutes);
+app.use('/api/transactions',       transactionRoutes);
+app.use('/api/dashboard',          dashboardRoutes);
+app.use('/api/groups',             groupRoutes);
+app.use('/api/admin',              adminRoutes);
+app.use('/api/financial-insights', financialInsightsRoutes);
+app.use('/api/budgets',            budgetRoutes);
+app.use('/api/savings-goals',      savingsGoalRoutes);
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/api/health', (_req, res) => {

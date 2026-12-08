@@ -2,7 +2,9 @@
 // Maps finance categories to sleek Lucide React icons
 import {
   UtensilsCrossed,
+  ShoppingCart,
   Plane,
+  Car,
   ShoppingBag,
   Zap,
   Film,
@@ -13,7 +15,6 @@ import {
   TrendingUp,
   Gift,
   Folder,
-  DollarSign,
   ArrowDownLeft,
   ArrowUpRight,
   Users2,
@@ -21,20 +22,40 @@ import {
   Wallet,
 } from 'lucide-react';
 
+export const EXPENSE_CATEGORY_OPTIONS = [
+  'Food',
+  'Groceries',
+  'Shopping',
+  'Travel',
+  'Transportation',
+  'Entertainment',
+  'Bills',
+  'Healthcare',
+  'Education',
+  'Other',
+];
+
 export const getCategoryIcon = (category = '', size = 16) => {
   const normalized = category.toLowerCase().trim();
 
   switch (normalized) {
     case 'food':
       return <UtensilsCrossed size={size} />;
+    case 'groceries':
+      return <ShoppingCart size={size} />;
     case 'travel':
       return <Plane size={size} />;
+    case 'transportation':
+    case 'transport':
+      return <Car size={size} />;
     case 'shopping':
       return <ShoppingBag size={size} />;
+    case 'bills':
     case 'utilities':
       return <Zap size={size} />;
     case 'entertainment':
       return <Film size={size} />;
+    case 'healthcare':
     case 'health':
       return <Heart size={size} />;
     case 'education':
@@ -44,6 +65,7 @@ export const getCategoryIcon = (category = '', size = 16) => {
     case 'freelance':
       return <Coins size={size} />;
     case 'investment':
+    case 'investments':
       return <TrendingUp size={size} />;
     case 'gift':
     case 'gifts':

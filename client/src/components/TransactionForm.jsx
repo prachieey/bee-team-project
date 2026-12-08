@@ -14,14 +14,21 @@ import './TransactionForm.css';
 const INCOME_CATEGORIES = ['Opening Balance', 'Salary', 'Freelance', 'Investment', 'Gift', 'Other'];
 const EXPENSE_CATEGORIES = [
   'Food',
-  'Travel',
+  'Groceries',
   'Shopping',
-  'Utilities',
+  'Travel',
+  'Transportation',
   'Entertainment',
-  'Health',
+  'Bills',
+  'Healthcare',
   'Education',
   'Other',
 ];
+const LEGACY_CATEGORY_MAP = {
+  Transport: 'Transportation',
+  Health: 'Healthcare',
+  Utilities: 'Bills',
+};
 
 function TransactionForm({
   initialData = null,
@@ -41,7 +48,8 @@ function TransactionForm({
     if (initialData) {
       setType(initialData.type || 'expense');
       setAmount(initialData.amount || '');
-      setCategory(initialData.category || (initialData.type === 'income' ? 'Salary' : 'Food'));
+      const rawCat = initialData.category || (initialData.type === 'income' ? 'Salary' : 'Food');
+      setCategory(LEGACY_CATEGORY_MAP[rawCat] || rawCat);
       setDate(
         initialData.date
           ? initialData.date.split('T')[0]
