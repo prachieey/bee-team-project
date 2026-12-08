@@ -46,8 +46,8 @@ const getDashboardSummary = async (req, res, next) => {
         .sort({ date: -1, createdAt: -1 })
         .lean(),
 
-      // 3. All group expenses actually paid by this user (Group Expenses)
-      GroupExpense.find({ paidBy: userId })
+      // 3. All active group expenses actually paid by this user (Group Expenses)
+      GroupExpense.find({ paidBy: userId, isDeleted: { $ne: true } })
         .populate('groupId', 'name')
         .sort({ date: -1, createdAt: -1 })
         .lean(),
@@ -100,6 +100,7 @@ const getDashboardSummary = async (req, res, next) => {
         {
           $match: {
             paidBy: userId,
+            isDeleted: { $ne: true },
             date: { $gte: yearStart, $lte: yearEnd },
           },
         },

@@ -25,6 +25,44 @@ const assertMember = (group, userId) => {
   }
 };
 
+// ── Helpers: immutable expense snapshots & audit population ──────────────────
+const snapshotExpense = (exp) => ({
+  title: exp.title,
+  category: exp.category,
+  totalAmount: exp.totalAmount,
+  paidBy: (exp.paidBy?._id || exp.paidBy)?.toString(),
+  splitType: exp.splitType,
+  date: exp.date,
+  participants: (exp.participants || []).map((p) => ({
+    userId: (p.userId?._id || p.userId)?.toString(),
+    share: p.share,
+  })),
+});
+
+const buildDiffSummary = (prev, next) => {
+  const changed = [];
+  if (prev.title !== next.title) changed.push('title');
+  if (prev.category !== next.category) changed.push('category');
+  if (Number(prev.totalAmount) !== Number(next.totalAmount)) changed.push('amount');
+  if (prev.paidBy !== next.paidBy) changed.push('payer');
+  if (prev.splitType !== next.splitType) changed.push('split type');
+  if (new Date(prev.date).toISOString().slice(0, 10) !== new Date(next.date).toISOString().slice(0, 10)) {
+    changed.push('date');
+  }
+  if (JSON.stringify(prev.participants) !== JSON.stringify(next.participants)) {
+    changed.push('shares');
+  }
+  return changed.length > 0 ? `Updated ${changed.join(', ')}` : 'Expense updated';
+};
+
+const populateExpenseById = (expenseId) =>
+  GroupExpense.findById(expenseId)
+    .populate('paidBy', 'name email')
+    .populate('participants.userId', 'name email')
+    .populate('createdBy', 'name email')
+    .populate('deletedBy', 'name email')
+    .populate('history.actor', 'name email');
+
 // ── GET /api/groups/:id/expenses ─────────────────────────────────────────────
 const getGroupExpenses = async (req, res, next) => {
   try {
@@ -39,10 +77,18 @@ const getGroupExpenses = async (req, res, next) => {
 
     assertMember(group, req.user._id);
 
-    const expenses = await GroupExpense.find({ groupId: req.params.id })
+    const includeDeleted = req.query.includeDeleted === 'true';
+    const filter = { groupId: req.params.id };
+    if (!includeDeleted) {
+      filter.isDeleted = { $ne: true };
+    }
+
+    const expenses = await GroupExpense.find(filter)
       .populate('paidBy', 'name email')
       .populate('participants.userId', 'name email')
       .populate('createdBy', 'name email')
+      .populate('deletedBy', 'name email')
+      .populate('history.actor', 'name email')
       .sort({ date: -1, createdAt: -1 });
 
     res.json({
@@ -210,6 +256,17 @@ const createGroupExpense = async (req, res, next) => {
       });
     }
 
+    const expenseDate = date ? new Date(date) : new Date();
+    const initialSnapshot = {
+      title: title.trim(),
+      category: resolvedCategory,
+      totalAmount: numAmount,
+      paidBy: payerId,
+      splitType,
+      date: expenseDate,
+      participants,
+    };
+
     const expense = await GroupExpense.create({
       groupId: req.params.id,
       title: title.trim(),
@@ -218,17 +275,24 @@ const createGroupExpense = async (req, res, next) => {
       paidBy: payerId,
       participants,
       splitType,
-      date: date ? new Date(date) : new Date(),
+      date: expenseDate,
       createdBy: req.user._id,
       receiptImage: req.file
         ? req.file.filename
         : (receiptImage || null),
+      history: [
+        {
+          action: 'created',
+          actor: req.user._id,
+          timestamp: new Date(),
+          summary: 'Expense created',
+          previousState: null,
+          newState: initialSnapshot,
+        },
+      ],
     });
 
-    const populated = await GroupExpense.findById(expense._id)
-      .populate('paidBy', 'name email')
-      .populate('participants.userId', 'name email')
-      .populate('createdBy', 'name email');
+    const populated = await populateExpenseById(expense._id);
 
     res.status(201).json({
       success: true,
@@ -269,6 +333,13 @@ const updateGroupExpense = async (req, res, next) => {
       });
     }
 
+    if (expense.isDeleted) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot edit a deleted expense. Deleted records are preserved in history.',
+      });
+    }
+
     // Only expense creator can update it
     if (expense.createdBy.toString() !== req.user._id.toString()) {
       return res.status(403).json({
@@ -276,6 +347,8 @@ const updateGroupExpense = async (req, res, next) => {
         message: 'Only the expense creator can edit it.',
       });
     }
+
+    const previousState = snapshotExpense(expense);
 
     const {
       title,
@@ -451,12 +524,19 @@ const updateGroupExpense = async (req, res, next) => {
       expense.participants = participants;
     }
 
+    const newState = snapshotExpense(expense);
+    expense.history.push({
+      action: 'updated',
+      actor: req.user._id,
+      timestamp: new Date(),
+      summary: buildDiffSummary(previousState, newState),
+      previousState,
+      newState,
+    });
+
     await expense.save();
 
-    const populated = await GroupExpense.findById(expense._id)
-      .populate('paidBy', 'name email')
-      .populate('participants.userId', 'name email')
-      .populate('createdBy', 'name email');
+    const populated = await populateExpenseById(expense._id);
 
     res.json({
       success: true,
@@ -511,11 +591,35 @@ const deleteGroupExpense = async (req, res, next) => {
       });
     }
 
-    await expense.deleteOne();
+    if (expense.isDeleted) {
+      return res.status(400).json({
+        success: false,
+        message: 'Expense is already deleted.',
+      });
+    }
+
+    const now = new Date();
+    const previousState = snapshotExpense(expense);
+    expense.isDeleted = true;
+    expense.deletedAt = now;
+    expense.deletedBy = req.user._id;
+    expense.history.push({
+      action: 'deleted',
+      actor: req.user._id,
+      timestamp: now,
+      summary: 'Expense deleted (preserved in audit history)',
+      previousState,
+      newState: null,
+    });
+
+    await expense.save();
+
+    const populated = await populateExpenseById(expense._id);
 
     res.json({
       success: true,
-      message: 'Group expense deleted.',
+      message: 'Group expense deleted and preserved in history.',
+      data: populated,
     });
   } catch (err) {
     next(err);

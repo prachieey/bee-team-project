@@ -29,6 +29,39 @@ const ParticipantSchema = new mongoose.Schema(
   { _id: false } // No separate _id for sub-documents
 );
 
+// Sub-schema: immutable audit trail entry for create / update / soft-delete
+const ExpenseHistorySchema = new mongoose.Schema(
+  {
+    action: {
+      type: String,
+      enum: ['created', 'updated', 'deleted'],
+      required: true,
+    },
+    actor: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+    timestamp: {
+      type: Date,
+      default: Date.now,
+    },
+    summary: {
+      type: String,
+      default: '',
+    },
+    previousState: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+    newState: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+  },
+  { _id: false }
+);
+
 const GroupExpenseSchema = new mongoose.Schema(
   {
     groupId: {
@@ -89,6 +122,25 @@ const GroupExpenseSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    // Soft-delete & immutable audit history (Expense History & Data Protection)
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    deletedAt: {
+      type: Date,
+      default: null,
+    },
+    deletedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    history: {
+      type: [ExpenseHistorySchema],
+      default: [],
+    },
   },
   {
     timestamps: true,
@@ -110,5 +162,6 @@ GroupExpenseSchema.pre('save', function (next) {
 });
 
 GroupExpenseSchema.index({ paidBy: 1, date: -1 });
+GroupExpenseSchema.index({ groupId: 1, isDeleted: 1, date: -1 });
 
 module.exports = mongoose.model('GroupExpense', GroupExpenseSchema);

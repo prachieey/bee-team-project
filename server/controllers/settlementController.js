@@ -24,7 +24,7 @@ const buildSettlementPayload = async (group) => {
   const memberIds = group.members.map((m) => (m._id || m).toString());
 
   const [expenses, payments] = await Promise.all([
-    GroupExpense.find({ groupId: group._id })
+    GroupExpense.find({ groupId: group._id, isDeleted: { $ne: true } })
       .populate('paidBy', 'name email')
       .populate('participants.userId', 'name email'),
     GroupPayment.find({ groupId: group._id })

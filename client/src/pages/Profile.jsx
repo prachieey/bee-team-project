@@ -152,7 +152,7 @@ function Profile({ onToast }) {
                 </button>
               </div>
               <span className="form-hint">
-                A quiet little ID SettleUp uses behind the scenes.
+                Share this unique User ID with friends so they can add you to groups.
               </span>
             </div>
 

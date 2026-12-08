@@ -18,7 +18,7 @@ function Groups({ onToast }) {
 
   // Form states
   const [name, setName] = useState('');
-  const [memberEmails, setMemberEmails] = useState('');
+  const [memberInputs, setMemberInputs] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -48,21 +48,25 @@ function Groups({ onToast }) {
       return;
     }
 
-    // Split emails by comma or newline
-    const emails = memberEmails
+    // Split User IDs (or fallback emails) by comma or newline
+    const tokens = memberInputs
       .split(/[\n,]/)
-      .map((e) => e.trim())
-      .filter((e) => Boolean(e) && e.toLowerCase() !== user?.email?.toLowerCase());
+      .map((t) => t.trim())
+      .filter((t) => Boolean(t) && t !== user?._id && t.toLowerCase() !== user?.email?.toLowerCase());
+
+    const memberIds = tokens.filter((t) => !t.includes('@'));
+    const memberEmails = tokens.filter((t) => t.includes('@'));
 
     setIsSubmitting(true);
     try {
       await createGroup({
         name: name.trim(),
-        memberEmails: emails,
+        memberIds,
+        memberEmails,
       });
       onToast?.(`Group "${name}" created successfully!`, 'success');
       setName('');
-      setMemberEmails('');
+      setMemberInputs('');
       setShowCreate(false);
       fetchGroups();
     } catch (err) {
@@ -148,17 +152,17 @@ function Groups({ onToast }) {
 
             <div className="form-group" style={{ marginBottom: '1.25rem' }}>
               <label htmlFor="group-members">
-                Add Members by Email (comma or newline separated)
+                Add Members by User ID (comma or newline separated)
               </label>
               <textarea
                 id="group-members"
                 rows="3"
-                placeholder="friend1@example.com, friend2@example.com"
-                value={memberEmails}
-                onChange={(e) => setMemberEmails(e.target.value)}
+                placeholder="Paste friend User IDs (e.g. 6756a1b2c3d4e5f678901234)"
+                value={memberInputs}
+                onChange={(e) => setMemberInputs(e.target.value)}
               />
               <span className="form-hint">
-                You ({user?.email}) will automatically be added as the group administrator.
+                Friends can copy their SettleUp User ID from their Profile page. You (<code>{user?._id}</code>) will automatically be added as the group administrator.
               </span>
             </div>
 
@@ -184,7 +188,7 @@ function Groups({ onToast }) {
               <Users2 className="empty-state-icon" />
               <p>No groups yet. Start one with your flatmates, trip crew or friends and stop doing math in your head.</p>
               <span className="empty-state-sub">
-                Create a group above or ask a friend to add your email ({user?.email}) to their group.
+                Create a group above or share your User ID (<code>{user?._id}</code>) with a friend to be added to their group.
               </span>
               <button
                 className="btn-primary btn-sm"

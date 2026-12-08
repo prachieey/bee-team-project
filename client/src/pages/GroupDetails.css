@@ -213,3 +213,182 @@
   justify-content: flex-end;
   gap: 0.5rem;
 }
+
+
+/* Add member by User ID inline form */
+.add-member-id-form {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.add-member-id-input {
+  flex: 1;
+  min-width: 220px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.85rem;
+}
+
+/* Expense history filter & audit trail */
+.history-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.history-filter-pills {
+  display: inline-flex;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: 0.18rem;
+  gap: 0.2rem;
+}
+
+.filter-pill-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filter-pill-btn.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.deleted-count-pill {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border);
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radius-full);
+}
+
+.expense-item-deleted {
+  opacity: 0.78;
+  border-style: dashed;
+}
+
+.expense-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.deleted-strike {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.audit-status-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-full);
+}
+
+.audit-status-badge.edited {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.audit-status-badge.deleted {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.deleted-audit-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--radius);
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.expense-audit-timeline {
+  margin-top: 0.25rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.audit-entry-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  font-size: 0.82rem;
+}
+
+.audit-action-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 0.35rem;
+  flex-shrink: 0;
+}
+
+.audit-action-dot.created {
+  background: #22c55e;
+}
+
+.audit-action-dot.updated {
+  background: #f59e0b;
+}
+
+.audit-action-dot.deleted {
+  background: #ef4444;
+}
+
+.audit-entry-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.audit-entry-top {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  color: var(--text-secondary);
+}
+
+.audit-action-label {
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+}
+
+.audit-entry-summary {
+  color: var(--text-muted);
+}
+
+.audit-amount-diff {
+  color: var(--accent);
+  font-weight: 600;
+}

@@ -75,6 +75,7 @@ async function computeMonthlySeries(userId, endMonthKey, monthCount = 6) {
       .sort({ date: -1 })
       .lean(),
     GroupExpense.find({
+      isDeleted: { $ne: true },
       date: { $gte: start, $lte: end },
       $or: [{ 'participants.userId': userId }, { paidBy: userId }],
     })

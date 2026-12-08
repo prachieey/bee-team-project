@@ -1,7 +1,7 @@
 // routes/groups.js
 const express = require('express');
 const router  = express.Router();
-const { getGroups, createGroup, getGroup, updateGroup, deleteGroup } = require('../controllers/groupController');
+const { getGroups, createGroup, getGroup, updateGroup, deleteGroup, addGroupMember } = require('../controllers/groupController');
 const { paySettlement, deleteSettlementPayment } = require('../controllers/settlementController');
 const {
   getGroupExpenses,
@@ -18,6 +18,7 @@ router.use(protect); // All group routes require authentication
 // Group CRUD
 router.route('/').get(getGroups).post(createGroup);
 router.route('/:id').get(getGroup).put(updateGroup).delete(deleteGroup);
+router.post('/:id/members', addGroupMember);
 
 // Group expenses (nested under group) with optional receipt image upload via Multer
 router

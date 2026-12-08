@@ -70,7 +70,7 @@ const getTransactions = async (req, res, next) => {
     // 2. Group Expenses paid by this user query
     let groupDocs = [];
     if (wantGroup) {
-      const groupFilter = { paidBy: userId };
+      const groupFilter = { paidBy: userId, isDeleted: { $ne: true } };
       if (category && category !== 'Group Expenses') {
         groupFilter.category = category;
       }

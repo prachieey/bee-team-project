@@ -8,18 +8,20 @@ const notifyBalanceUpdated = () => {
 };
 
 // Groups
-export const getGroups   = ()           => api.get('/groups');
-export const createGroup = (data)       => api.post('/groups', data);
-export const getGroup    = (id)         => api.get(`/groups/${id}`);
-export const updateGroup = (id, data)   => api.put(`/groups/${id}`, data);
-export const deleteGroup = async (id)   => {
+export const getGroups      = ()                => api.get('/groups');
+export const createGroup    = (data)            => api.post('/groups', data);
+export const getGroup       = (id)              => api.get(`/groups/${id}`);
+export const updateGroup    = (id, data)        => api.put(`/groups/${id}`, data);
+export const addGroupMember = (groupId, userId) => api.post(`/groups/${groupId}/members`, { userId });
+export const deleteGroup    = async (id)        => {
   const res = await api.delete(`/groups/${id}`);
   notifyBalanceUpdated();
   return res;
 };
 
 // Group Expenses
-export const getGroupExpenses = (groupId) => api.get(`/groups/${groupId}/expenses`);
+export const getGroupExpenses = (groupId, { includeDeleted = false } = {}) =>
+  api.get(`/groups/${groupId}/expenses${includeDeleted ? '?includeDeleted=true' : ''}`);
 
 export const createGroupExpense = async (groupId, data) => {
   const res = await api.post(`/groups/${groupId}/expenses`, data);
