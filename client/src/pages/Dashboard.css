@@ -253,3 +253,600 @@
 .recent-item-category, .category-name { color: var(--ink); }
 .card-action-link { color: var(--green); }
 @media (min-width: 900px) { .summary-grid { grid-template-columns: 1.4fr 1fr 1fr; } .dashboard-grid { grid-template-columns: 1fr 1fr; } }
+
+/* ── Wallet Accounting Summary Strip ───────────────────────────────────────── */
+.accounting-strip {
+  margin-bottom: 1.5rem;
+  padding: 1.15rem 1.4rem;
+}
+
+.accounting-strip-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.accounting-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding-right: 0.75rem;
+  border-right: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+}
+
+.accounting-metric:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+.accounting-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.accounting-value {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.accounting-value.text-income {
+  color: var(--income-green, #15803d);
+}
+
+.accounting-value.text-expense {
+  color: var(--expense-red, #b91c1c);
+}
+
+.accounting-hint {
+  font-size: 0.72rem;
+  color: var(--text-muted, var(--text-secondary));
+}
+
+@media (max-width: 960px) {
+  .accounting-strip-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .accounting-metric {
+    border-right: none;
+    padding-right: 0;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   4-Segment Dashboard Redesign Styles (Vibrant Pastels + Obsidian Balance Card)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.money-overview-card {
+  padding: 1.75rem 1.85rem;
+  margin-bottom: 1.5rem;
+}
+
+.money-overview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.money-overview-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.money-overview-hint {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+/* 2x2 Vibrant Pastel Segment Cards Grid */
+.segments-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.segment-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  border: 2px solid transparent;
+  border-radius: 20px;
+  padding: 1.35rem 1.5rem;
+  box-shadow: none;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, filter 0.18s ease;
+  width: 100%;
+  min-height: 148px;
+}
+
+.segment-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-soft);
+  filter: brightness(0.985);
+}
+
+.segment-card.is-active {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(27, 26, 23, 0.1);
+}
+
+/* 1. Monthly Income – Vibrant Lime Green */
+.segment-card.segment-income {
+  background: #D9F25C;
+}
+.segment-card.segment-income .segment-card-title {
+  color: #2C3F08;
+}
+.segment-card.segment-income .segment-card-amount {
+  color: #141E04;
+}
+.segment-card.segment-income .segment-card-desc,
+.segment-card.segment-income .segment-view-hint {
+  color: #3B520E;
+}
+.segment-card.segment-income .segment-count-pill {
+  background: rgba(20, 30, 4, 0.1);
+  color: #2C3F08;
+}
+
+/* 2. Personal Expenses – Soft Blush / Coral Pink */
+.segment-card.segment-personal {
+  background: #FFD7D3;
+}
+.segment-card.segment-personal .segment-card-title {
+  color: #702620;
+}
+.segment-card.segment-personal .segment-card-amount {
+  color: #2A100E;
+}
+.segment-card.segment-personal .segment-card-desc,
+.segment-card.segment-personal .segment-view-hint {
+  color: #7D342D;
+}
+.segment-card.segment-personal .segment-count-pill {
+  background: rgba(112, 38, 32, 0.1);
+  color: #702620;
+}
+
+/* 3. Group Expenses – Soft Lavender / Lilac */
+.segment-card.segment-group {
+  background: #EAE3FF;
+}
+.segment-card.segment-group .segment-card-title {
+  color: #462E8A;
+}
+.segment-card.segment-group .segment-card-amount {
+  color: #1D123A;
+}
+.segment-card.segment-group .segment-card-desc,
+.segment-card.segment-group .segment-view-hint {
+  color: #543D99;
+}
+.segment-card.segment-group .segment-count-pill {
+  background: rgba(70, 46, 138, 0.1);
+  color: #462E8A;
+}
+
+/* 4. Reimbursements – Soft Mint Green */
+.segment-card.segment-reimbursement {
+  background: #D7F1E2;
+}
+.segment-card.segment-reimbursement .segment-card-title {
+  color: #1A5C3E;
+}
+.segment-card.segment-reimbursement .segment-card-amount {
+  color: #0E3422;
+}
+.segment-card.segment-reimbursement .segment-card-desc,
+.segment-card.segment-reimbursement .segment-view-hint {
+  color: #246A49;
+}
+.segment-card.segment-reimbursement .segment-count-pill {
+  background: rgba(26, 92, 62, 0.1);
+  color: #1A5C3E;
+}
+
+.segment-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.segment-card-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.segment-count-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-pill);
+}
+
+.segment-card-amount {
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 2.6vw, 2.2rem);
+  font-weight: 800;
+  line-height: 1.15;
+  margin: 0.15rem 0 0.55rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.segment-card-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.segment-card-desc {
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.segment-view-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.segment-chevron {
+  transition: transform 0.2s ease;
+}
+
+.segment-chevron.rotated {
+  transform: rotate(90deg);
+}
+
+/* Divider between 2x2 Grid and Available Balance */
+.money-overview-divider {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 1.35rem 0;
+}
+
+/* Highlighted Dark Obsidian Available Balance Card */
+.balance-hero-card {
+  background: #181816;
+  border-radius: 20px;
+  padding: 1.5rem 1.75rem;
+  color: #FFFFFF;
+}
+
+.balance-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.balance-hero-eyebrow {
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.72);
+  margin-bottom: 0.35rem;
+}
+
+.balance-hero-amount {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.6vw, 2.75rem);
+  font-weight: 800;
+  line-height: 1.1;
+  color: #FFFFFF;
+  font-variant-numeric: tabular-nums;
+}
+
+.balance-hero-formula-text {
+  margin: 0.55rem 0 0;
+  font-size: 0.84rem;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.hero-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: rgba(217, 242, 92, 0.16);
+  color: #D9F25C;
+  border: 1px solid rgba(217, 242, 92, 0.28);
+}
+
+.hero-status-pill.status-negative {
+  background: rgba(255, 215, 211, 0.16);
+  color: #FFD7D3;
+  border-color: rgba(255, 215, 211, 0.3);
+}
+
+/* 2b. Clickable Segment Detail Panel */
+.segment-detail-panel {
+  margin-bottom: 1.5rem;
+  border-width: 1.5px;
+  border-color: var(--ink);
+}
+
+.segment-detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.segment-detail-title {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.segment-detail-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.segment-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.segment-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.segment-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.8rem 0.65rem;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.segment-detail-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.segment-detail-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.segment-detail-topline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.segment-detail-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.segment-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink-muted);
+  border: 1px solid var(--line);
+}
+
+.segment-detail-meta {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.segment-detail-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+.segment-detail-amount {
+  font-weight: 700;
+  font-size: 0.98rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.segment-detail-amount.amount-income,
+.segment-detail-amount.amount-reimbursement {
+  color: var(--green-deep);
+}
+
+.segment-detail-amount.amount-personal,
+.segment-detail-amount.amount-group {
+  color: var(--red-deep);
+}
+
+.detail-group-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--green-deep);
+}
+
+.recent-icon-bubble.tone-income {
+  background: var(--green-soft);
+  color: var(--green-deep);
+}
+
+.recent-icon-bubble.tone-personal {
+  background: var(--pink-tint);
+  color: var(--red-deep);
+}
+
+.recent-icon-bubble.tone-group {
+  background: rgba(185, 168, 245, 0.28);
+  color: #4f3da8;
+}
+
+.recent-icon-bubble.tone-reimbursement,
+.recent-icon-bubble.reimbursement {
+  background: rgba(215, 242, 107, 0.55);
+  color: var(--green-deep);
+}
+
+/* 3. Dedicated Group Reimbursements Section */
+.reimbursement-section {
+  margin-bottom: 1.75rem;
+}
+
+.reimbursement-subtitle {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+  margin-top: 0.1rem;
+}
+
+.reimbursement-total-pill {
+  background: rgba(215, 242, 107, 0.5) !important;
+  color: var(--ink) !important;
+  border-color: rgba(27, 26, 23, 0.12) !important;
+  font-weight: 700 !important;
+}
+
+.reimbursement-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.reimbursement-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+
+.reimbursement-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.reimbursement-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--lime);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.82rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.reimbursement-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.reimbursement-topline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.reimbursement-sender {
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.reimbursement-badge,
+.badge-reimbursement {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background: rgba(215, 242, 107, 0.65);
+  color: var(--green-deep);
+}
+
+.reimbursement-meta {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.reimbursement-group-link {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: rgba(27, 26, 23, 0.25);
+  text-underline-offset: 2px;
+}
+
+.reimbursement-amount {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--green-deep);
+  font-variant-numeric: tabular-nums;
+}
+
+.empty-state.compact {
+  padding: 1.5rem 1rem;
+}
+
+@media (max-width: 1080px) {
+  .segments-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .segments-grid {
+    grid-template-columns: 1fr;
+  }
+  .balance-hero-card {
+    padding: 1.35rem 1.25rem;
+  }
+}

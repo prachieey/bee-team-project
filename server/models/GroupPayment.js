@@ -32,4 +32,7 @@ const groupPaymentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+groupPaymentSchema.index({ from: 1, paidAt: -1 });
+groupPaymentSchema.index({ to: 1, paidAt: -1 });
+
 module.exports = mongoose.model('GroupPayment', groupPaymentSchema);

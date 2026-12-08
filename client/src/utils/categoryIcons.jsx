@@ -16,6 +16,9 @@ import {
   DollarSign,
   ArrowDownLeft,
   ArrowUpRight,
+  Users2,
+  Scale,
+  Wallet,
 } from 'lucide-react';
 
 export const getCategoryIcon = (category = '', size = 16) => {
@@ -43,7 +46,16 @@ export const getCategoryIcon = (category = '', size = 16) => {
     case 'investment':
       return <TrendingUp size={size} />;
     case 'gift':
+    case 'gifts':
       return <Gift size={size} />;
+    case 'opening balance':
+      return <Wallet size={size} />;
+    case 'reimbursement':
+      return <ArrowDownLeft size={size} />;
+    case 'group expenses':
+      return <Users2 size={size} />;
+    case 'settlements':
+      return <Scale size={size} />;
     default:
       return <Folder size={size} />;
   }

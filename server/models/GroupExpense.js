@@ -3,12 +3,11 @@
 // Demonstrates: Nested schema, ObjectId refs, Mongoose validation (Lecture 43-44)
 //
 // ACCOUNTING MODEL NOTE:
-// Group expenses are stored separately from personal Transactions.
-// The dashboard shows ONLY personal Transaction records (income/expense).
-// Group balances (who owes whom) are calculated exclusively from GroupExpense
-// records and displayed on the Settlement page.
-// This prevents double-counting a group meal as both a "group expense" and
-// a personal "expense" transaction.
+// Group expenses are stored in GroupExpense rather than duplicated into Transaction.
+// The main dashboard aggregates personal Transactions, GroupExpenses (where paidBy
+// is the logged-in user), and GroupPayments (settlements paid/received) directly
+// from their respective collections. This guarantees unified wallet accuracy and
+// makes double-deduction impossible across create, edit, and delete operations.
 
 const mongoose = require('mongoose');
 
@@ -100,5 +99,7 @@ GroupExpenseSchema.pre('save', function (next) {
   }
   next();
 });
+
+GroupExpenseSchema.index({ paidBy: 1, date: -1 });
 
 module.exports = mongoose.model('GroupExpense', GroupExpenseSchema);

@@ -5,11 +5,7 @@
 const Group        = require('../models/Group');
 const GroupExpense = require('../models/GroupExpense');
 const { splitEqually, splitCustom }               = require('../utils/splitEngine');
-const GroupPayment = require('../models/GroupPayment');
-const {
-  calculateNetBalances,
-  computeSettlement,
-} = require('../utils/settlementEngine');
+const { buildSettlementPayload } = require('./settlementController');
 // ── Helper: verify caller is a group member ─────────────────────────────────
 const assertMember = (group, userId) => {
   const targetId = userId.toString();
@@ -314,77 +310,11 @@ const getSettlement = async (req, res, next) => {
 
     assertMember(group, req.user._id);
 
-    const expenses = await GroupExpense.find({
-      groupId: req.params.id,
-    })
-      .populate('paidBy', 'name email')
-      .populate('participants.userId', 'name email');
-
-    const memberIds = group.members.map((m) =>
-      (m._id || m).toString()
-    );
-
-    // Calculate balances from stored expenses.
-    const balances = calculateNetBalances(expenses, memberIds);
-
-    // Apply payments already recorded in MongoDB.
-    const payments = await GroupPayment.find({
-      groupId: req.params.id,
-    });
-
-    payments.forEach((payment) => {
-      const fromId = payment.from.toString();
-      const toId = payment.to.toString();
-      const amount = Number(payment.amount);
-
-      balances[fromId] = (balances[fromId] || 0) + amount;
-      balances[toId] = (balances[toId] || 0) - amount;
-    });
-
-    // Map member IDs to display names.
-    const userMap = {};
-    group.members.forEach((member) => {
-      const id = (member._id || member).toString();
-      userMap[id] = member.name || member.email;
-    });
-
-    const transactions = computeSettlement(balances);
-
-    const formattedBalances = Object.entries(balances).map(
-      ([uid, amount]) => ({
-        userId: uid,
-        name: userMap[uid] || uid,
-        amount: Math.round(amount * 100) / 100,
-        status:
-          amount > 0.005
-            ? 'creditor'
-            : amount < -0.005
-              ? 'debtor'
-              : 'settled',
-      })
-    );
-
-    const formattedTransactions = transactions.map((t) => ({
-      from: t.from,
-      fromName: userMap[t.from] || t.from,
-      to: t.to,
-      toName: userMap[t.to] || t.to,
-      amount: t.amount,
-    }));
+    const payload = await buildSettlementPayload(group);
 
     return res.json({
       success: true,
-      data: {
-        group: {
-          _id: group._id,
-          name: group.name,
-        },
-        netBalances: balances,
-        balances: formattedBalances,
-        settlementPlan: formattedTransactions,
-        transactions: formattedTransactions,
-        totalExpenses: expenses.length,
-      },
+      data: payload,
     });
   } catch (err) {
     next(err);

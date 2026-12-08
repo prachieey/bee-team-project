@@ -18,6 +18,7 @@ const EXPENSE_CATEGORIES = [
 ];
 
 const INCOME_CATEGORIES = [
+  'Opening Balance',
   'Salary',
   'Freelance',
   'Gift',

@@ -25,6 +25,7 @@ import './Transactions.css';
 
 const ALL_CATEGORIES = [
   'All Categories',
+  'Opening Balance',
   'Food',
   'Travel',
   'Shopping',

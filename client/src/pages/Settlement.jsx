@@ -153,6 +153,7 @@ function Settlement({ onToast }) {
 <SettlementList
   netBalances={settlementData.netBalances}
   transactions={settlementData.transactions || settlementData.settlementPlan || []}
+  paymentHistory={settlementData.paymentHistory || []}
   memberMap={memberMap}
   onToast={onToast}
   groupId={selectedGroupId || routeGroupId}

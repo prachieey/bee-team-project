@@ -1,7 +1,7 @@
 // src/components/SettlementList.jsx
 // Displays net balances and greedy settlement repayment instructions
 import { useState } from 'react';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, formatDate } from '../utils/formatters';
 import {
   ArrowRight,
   ArrowDownLeft,
@@ -10,13 +10,25 @@ import {
   Sparkles,
   Scale,
   Check,
+  RotateCcw,
+  History,
 } from 'lucide-react';
-import { markPayment } from '../services/groupService';
+import { markPayment, reversePayment } from '../services/groupService';
 import './SettlementList.css';
 
-function SettlementList({ netBalances = {}, transactions = [], memberMap = {}, onToast, groupId, onRefresh }) {
+function SettlementList({
+  netBalances = {},
+  transactions = [],
+  paymentHistory = [],
+  memberMap = {},
+  onToast,
+  groupId,
+  onRefresh,
+}) {
   const [settledTxnIds, setSettledTxnIds] = useState(new Set());
   const [pendingIds, setPendingIds] = useState(new Set());
+  const [partialAmounts, setPartialAmounts] = useState({});
+  const [reversingId, setReversingId] = useState(null);
   const balanceEntries = Object.entries(netBalances);
 
   const getMemberName = (id) => {
@@ -30,28 +42,57 @@ function SettlementList({ netBalances = {}, transactions = [], memberMap = {}, o
     return name.slice(0, 2).toUpperCase();
   };
 
-  // Calls backend to record payment and refresh data
-  const handleMarkPaid = async (index, fromId, toId, fromName, toName, amount) => {
-    // Mark as pending to disable button
+  // Calls backend to record full or partial payment and refresh data
+  const handleMarkPaid = async (index, fromId, toId, fromName, toName, defaultAmount) => {
+    const customVal = partialAmounts[index];
+    const payAmount =
+      customVal !== undefined && customVal !== '' ? Number(customVal) : Number(defaultAmount);
+
+    if (isNaN(payAmount) || payAmount <= 0) {
+      onToast?.('Please enter a valid payment amount greater than ₹0.', 'error');
+      return;
+    }
+
     setPendingIds((prev) => new Set(prev).add(index));
     try {
-      await markPayment(groupId, { from: fromId, to: toId, amount });
-      // After successful payment, trigger parent refresh to reload balances & transactions
+      await markPayment(groupId, { from: fromId, to: toId, amount: payAmount });
+      setPartialAmounts((prev) => {
+        const next = { ...prev };
+        delete next[index];
+        return next;
+      });
       onRefresh?.();
       onToast?.(
-        `Payment of ${formatCurrency(amount)} from ${fromName} to ${toName} recorded.`,
+        `Payment of ${formatCurrency(payAmount)} from ${fromName} to ${toName} recorded.`,
         'success'
       );
     } catch (err) {
       console.error('Error marking payment:', err);
-      onToast?.('Failed to record payment. Please try again.', 'error');
+      onToast?.(err.response?.data?.message || 'Failed to record payment. Please try again.', 'error');
     } finally {
-      // Remove pending state
       setPendingIds((prev) => {
         const next = new Set(prev);
         next.delete(index);
         return next;
       });
+    }
+  };
+
+  // Calls backend to reverse a recorded settlement payment
+  const handleReversePayment = async (payment) => {
+    setReversingId(payment._id);
+    try {
+      await reversePayment(groupId, payment._id);
+      onRefresh?.();
+      onToast?.(
+        `Reversed settlement of ${formatCurrency(payment.amount)} (${payment.fromName} → ${payment.toName}).`,
+        'info'
+      );
+    } catch (err) {
+      console.error('Error reversing payment:', err);
+      onToast?.(err.response?.data?.message || 'Failed to reverse settlement.', 'error');
+    } finally {
+      setReversingId(null);
     }
   };
 
@@ -208,8 +249,28 @@ function SettlementList({ netBalances = {}, transactions = [], memberMap = {}, o
                     </div>
                   </div>
 
-                  {/* Action */}
-                  <div className="repayment-action">
+                  {/* Action (supports partial or full payment) */}
+                  <div className="repayment-action" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      max={txn.amount}
+                      placeholder={String(txn.amount)}
+                      value={partialAmounts[index] ?? ''}
+                      onChange={(e) =>
+                        setPartialAmounts((prev) => ({ ...prev, [index]: e.target.value }))
+                      }
+                      aria-label={`Payment amount from ${fromName} to ${toName}`}
+                      title="Leave blank for full amount, or enter partial reimbursement"
+                      style={{
+                        width: '92px',
+                        padding: '0.35rem 0.5rem',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-color, #d1d5db)',
+                        fontSize: '0.82rem',
+                      }}
+                    />
                     <button
                       className={`btn-sm ${isMarked ? 'btn-secondary' : 'btn-primary'}`}
                       onClick={() => handleMarkPaid(index, txn.from, txn.to, fromName, toName, txn.amount)}
@@ -233,6 +294,65 @@ function SettlementList({ netBalances = {}, transactions = [], memberMap = {}, o
           </div>
         )}
       </section>
+
+      {/* 3. Recorded Settlement History (with Reversal support) */}
+      {paymentHistory.length > 0 && (
+        <section className="settlement-section" aria-label="Settlement payment history">
+          <div className="section-header-row">
+            <div>
+              <h3 className="section-title">Recorded Settlements</h3>
+              <p className="section-desc">
+                Reimbursements already credited to wallets. Reverse if recorded by mistake.
+              </p>
+            </div>
+            <div className="section-badge-pill">
+              <History size={14} />
+              <span>{paymentHistory.length} recorded</span>
+            </div>
+          </div>
+
+          <div className="transactions-list">
+            {paymentHistory.map((p) => (
+              <div key={p._id} className="repayment-card is-settled">
+                <div className="repayment-party debtor">
+                  <span className="party-role">Paid by</span>
+                  <div className="party-info">
+                    <div className="avatar-circle sm">{getInitials(p.fromName)}</div>
+                    <strong>{p.fromName}</strong>
+                  </div>
+                </div>
+
+                <div className="repayment-center">
+                  <span className="repayment-amount-pill">{formatCurrency(p.amount)}</span>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                    {formatDate(p.paidAt)}
+                  </span>
+                </div>
+
+                <div className="repayment-party creditor">
+                  <span className="party-role">Reimbursed</span>
+                  <div className="party-info">
+                    <div className="avatar-circle sm">{getInitials(p.toName)}</div>
+                    <strong>{p.toName}</strong>
+                  </div>
+                </div>
+
+                <div className="repayment-action">
+                  <button
+                    className="btn-danger btn-sm"
+                    onClick={() => handleReversePayment(p)}
+                    disabled={reversingId === p._id}
+                    title="Reverse this settlement payment"
+                  >
+                    <RotateCcw size={13} />
+                    <span>{reversingId === p._id ? 'Reversing…' : 'Reverse'}</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

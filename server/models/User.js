@@ -36,6 +36,11 @@ const UserSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    openingBalance: {
+      type: Number,
+      default: 0,
+      min: [0, 'Opening balance cannot be negative'],
+    },
   },
   {
     timestamps: true,             // Adds createdAt and updatedAt automatically

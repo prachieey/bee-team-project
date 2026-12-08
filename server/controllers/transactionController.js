@@ -8,7 +8,19 @@ const Transaction = require('../models/Transaction');
 // Supports query params: type, category, search, sortBy, sortOrder, startDate, endDate
 const getTransactions = async (req, res, next) => {
   try {
-    const { type, category, search, sortBy = 'date', sortOrder = 'desc', startDate, endDate } = req.query;
+    const {
+      type,
+      category,
+      search,
+      sortBy: rawSortBy,
+      sort: altSortBy,
+      sortOrder: rawSortOrder,
+      order: altSortOrder,
+      startDate,
+      endDate,
+    } = req.query;
+    const sortBy = rawSortBy || altSortBy || 'date';
+    const sortOrder = rawSortOrder || altSortOrder || 'desc';
 
     // Build filter object – always scoped to authenticated user
     const filter = { userId: req.user._id };

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import './TransactionForm.css';
 
-const INCOME_CATEGORIES = ['Salary', 'Freelance', 'Investment', 'Gift', 'Other'];
+const INCOME_CATEGORIES = ['Opening Balance', 'Salary', 'Freelance', 'Investment', 'Gift', 'Other'];
 const EXPENSE_CATEGORIES = [
   'Food',
   'Travel',

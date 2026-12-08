@@ -4,6 +4,7 @@
 
 const Group        = require('../models/Group');
 const GroupExpense = require('../models/GroupExpense');
+const GroupPayment = require('../models/GroupPayment');
 const User         = require('../models/User');
 
 // ── GET /api/groups ──────────────────────────────────────────────────────────
@@ -154,8 +155,9 @@ const deleteGroup = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Only the group creator can delete it.' });
     }
 
-    // Cascade delete: remove all associated group expenses
+    // Cascade delete: remove all associated group expenses and settlement payments
     await GroupExpense.deleteMany({ groupId: group._id });
+    await GroupPayment.deleteMany({ groupId: group._id });
     await group.deleteOne();
 
     res.json({ success: true, message: 'Group and all associated expenses deleted successfully.' });
