@@ -8,6 +8,7 @@ import {
   updateTransaction,
   deleteTransaction,
 } from '../services/transactionService';
+import { deleteGroupExpense } from '../services/groupService';
 import TransactionForm from '../components/TransactionForm';
 import TransactionList from '../components/TransactionList';
 import ConfirmModal from '../components/ConfirmModal';
@@ -52,7 +53,7 @@ function Transactions({ onToast }) {
   const [formDefaultType, setFormDefaultType] = useState(urlAction === 'income' ? 'income' : 'expense');
   const [editingTxn, setEditingTxn] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [deleteModalTxnId, setDeleteModalTxnId] = useState(null);
+  const [deleteModalTxn, setDeleteModalTxn] = useState(null);
 
   // Filters & Search
   const [typeFilter, setTypeFilter] = useState('');
@@ -115,15 +116,20 @@ function Transactions({ onToast }) {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteModalTxnId) return;
+    if (!deleteModalTxn) return;
     try {
-      await deleteTransaction(deleteModalTxnId);
-      onToast?.('Transaction deleted.', 'info');
+      if (deleteModalTxn.source === 'group' && deleteModalTxn.groupId) {
+        await deleteGroupExpense(deleteModalTxn.groupId, deleteModalTxn._id);
+        onToast?.('Group expense deleted.', 'info');
+      } else {
+        await deleteTransaction(deleteModalTxn._id);
+        onToast?.('Transaction deleted.', 'info');
+      }
       fetchTxns();
     } catch (err) {
-      onToast?.('Failed to delete transaction.', 'error');
+      onToast?.(err.response?.data?.message || 'Failed to delete transaction.', 'error');
     } finally {
-      setDeleteModalTxnId(null);
+      setDeleteModalTxn(null);
     }
   };
 
@@ -236,7 +242,9 @@ function Transactions({ onToast }) {
             >
               <option value="">All Types</option>
               <option value="income">Income Only</option>
-              <option value="expense">Expense Only</option>
+              <option value="personal">Personal Expenses</option>
+              <option value="group_expense">Group Expenses</option>
+              <option value="expense">All Expenses</option>
             </select>
           </div>
 
@@ -305,19 +313,23 @@ function Transactions({ onToast }) {
               setShowForm(true);
               window.scrollTo({ top: 100, behavior: 'smooth' });
             }}
-            onDelete={(id) => setDeleteModalTxnId(id)}
+            onDelete={(txn) => setDeleteModalTxn(txn)}
           />
         )}
       </section>
 
       {/* Accessible Confirmation Modal for Delete */}
       <ConfirmModal
-        isOpen={Boolean(deleteModalTxnId)}
-        title="Delete Transaction"
-        message="Are you sure you want to delete this transaction record? This will adjust your overall balance and category totals."
-        confirmText="Delete Transaction"
+        isOpen={Boolean(deleteModalTxn)}
+        title={deleteModalTxn?.source === 'group' ? 'Delete Group Expense' : 'Delete Transaction'}
+        message={
+          deleteModalTxn?.source === 'group'
+            ? `Are you sure you want to delete "${deleteModalTxn.description}" from ${deleteModalTxn.groupName}? This will also update group settlements and your dashboard balance.`
+            : 'Are you sure you want to delete this transaction record? This will adjust your overall balance and category totals.'
+        }
+        confirmText={deleteModalTxn?.source === 'group' ? 'Delete Group Expense' : 'Delete Transaction'}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setDeleteModalTxnId(null)}
+        onCancel={() => setDeleteModalTxn(null)}
       />
     </div>
   );

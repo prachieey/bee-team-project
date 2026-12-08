@@ -72,3 +72,36 @@
 .transaction-row td { border: 0; color: var(--ink); }
 .transaction-row td:first-child { border-radius: 16px 0 0 16px; }
 .transaction-row td:last-child { border-radius: 0 16px 16px 0; }
+
+/* Group Expense styling in Money Diary */
+.badge-group-expense {
+  background: #EAE3FF;
+  color: #462E8A;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.group-name-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(185, 168, 245, 0.22);
+  color: #462E8A;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.group-name-pill:hover {
+  background: rgba(185, 168, 245, 0.38);
+}
+
+.group-dash {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}

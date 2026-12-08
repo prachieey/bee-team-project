@@ -2,10 +2,12 @@
 // Personal transaction CRUD
 // Demonstrates: Mongoose CRUD, async/await, authorization checks (Lecture 43-45)
 
-const Transaction = require('../models/Transaction');
+const Transaction  = require('../models/Transaction');
+const GroupExpense = require('../models/GroupExpense');
 
 // ── GET /api/transactions ────────────────────────────────────────────────────
-// Supports query params: type, category, search, sortBy, sortOrder, startDate, endDate
+// Returns unified transaction diary: personal transactions + group expenses paid by the user
+// Supports query params: type, category, search, sortBy/sort, sortOrder/order, startDate, endDate, includeGroup
 const getTransactions = async (req, res, next) => {
   try {
     const {
@@ -18,40 +20,129 @@ const getTransactions = async (req, res, next) => {
       order: altSortOrder,
       startDate,
       endDate,
+      includeGroup = 'true',
     } = req.query;
     const sortBy = rawSortBy || altSortBy || 'date';
     const sortOrder = rawSortOrder || altSortOrder || 'desc';
+    const userId = req.user._id;
+    const userIdStr = userId.toString();
 
-    // Build filter object – always scoped to authenticated user
-    const filter = { userId: req.user._id };
+    // Shared date range filter
+    const dateRange = {};
+    if (startDate) {
+      const sd = new Date(startDate);
+      if (!isNaN(sd.getTime())) dateRange.$gte = sd;
+    }
+    if (endDate) {
+      const ed = new Date(endDate);
+      if (!isNaN(ed.getTime())) dateRange.$lte = ed;
+    }
+    const hasDateFilter = Object.keys(dateRange).length > 0;
+    const trimmedSearch = search && search.trim() ? search.trim() : '';
 
-    if (type && ['income', 'expense'].includes(type)) filter.type = type;
-    if (category) filter.category = category;
-    if (search && search.trim()) {
-      filter.description = { $regex: search.trim(), $options: 'i' };
+    // Determine which sources to query based on type filter
+    const wantPersonal = type !== 'group_expense';
+    const wantGroup =
+      includeGroup !== 'false' &&
+      (!type || type === 'expense' || type === 'group_expense');
+
+    // 1. Personal Transactions query
+    let personalDocs = [];
+    if (wantPersonal) {
+      const personalFilter = { userId };
+      if (type === 'income') {
+        personalFilter.type = 'income';
+      } else if (type === 'expense' || type === 'personal') {
+        personalFilter.type = 'expense';
+      }
+      if (category) personalFilter.category = category;
+      if (trimmedSearch) {
+        personalFilter.$or = [
+          { description: { $regex: trimmedSearch, $options: 'i' } },
+          { category: { $regex: trimmedSearch, $options: 'i' } },
+        ];
+      }
+      if (hasDateFilter) personalFilter.date = dateRange;
+
+      personalDocs = await Transaction.find(personalFilter).lean();
     }
 
-    // Date range filter
-    if (startDate || endDate) {
-      filter.date = {};
-      if (startDate) {
-        const sd = new Date(startDate);
-        if (!isNaN(sd.getTime())) filter.date.$gte = sd;
+    // 2. Group Expenses paid by this user query
+    let groupDocs = [];
+    if (wantGroup) {
+      const groupFilter = { paidBy: userId };
+      if (category && category !== 'Group Expenses') {
+        groupFilter.category = category;
       }
-      if (endDate) {
-        const ed = new Date(endDate);
-        if (!isNaN(ed.getTime())) filter.date.$lte = ed;
+      if (hasDateFilter) groupFilter.date = dateRange;
+
+      groupDocs = await GroupExpense.find(groupFilter)
+        .populate('groupId', 'name createdBy')
+        .lean();
+
+      // Apply search across title, group name, and category
+      if (trimmedSearch) {
+        const re = new RegExp(trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        groupDocs = groupDocs.filter(
+          (ge) =>
+            re.test(ge.title || '') ||
+            re.test(ge.groupId?.name || '') ||
+            re.test(ge.category || '')
+        );
       }
     }
 
-    // Build sort object
+    // Normalize both into a consistent ledger entry shape
+    const normalizedPersonal = personalDocs.map((t) => ({
+      ...t,
+      source: 'personal',
+      groupId: null,
+      groupName: null,
+      canEdit: true,
+      canDelete: true,
+    }));
+
+    const normalizedGroup = groupDocs.map((ge) => {
+      const isCreator = ge.createdBy?.toString() === userIdStr;
+      const isGroupAdmin = ge.groupId?.createdBy?.toString() === userIdStr;
+      return {
+        _id: ge._id,
+        userId: ge.paidBy,
+        type: 'group_expense',
+        amount: ge.totalAmount,
+        category: ge.category || 'Other',
+        description: ge.title,
+        date: ge.date,
+        createdAt: ge.createdAt,
+        updatedAt: ge.updatedAt,
+        source: 'group',
+        groupId: ge.groupId?._id || ge.groupId,
+        groupName: ge.groupId?.name || 'Group',
+        splitType: ge.splitType,
+        canEdit: isCreator,
+        canDelete: isCreator || isGroupAdmin,
+      };
+    });
+
+    const combined = [...normalizedPersonal, ...normalizedGroup];
+
+    // Sort unified list
     const validSortFields = ['date', 'amount', 'createdAt'];
     const sortField = validSortFields.includes(sortBy) ? sortBy : 'date';
-    const sort = { [sortField]: sortOrder === 'asc' ? 1 : -1 };
+    const dir = sortOrder === 'asc' ? 1 : -1;
 
-    const transactions = await Transaction.find(filter).sort(sort);
+    combined.sort((a, b) => {
+      if (sortField === 'amount') {
+        const diff = (Number(a.amount) || 0) - (Number(b.amount) || 0);
+        if (diff !== 0) return diff * dir;
+      } else {
+        const diff = new Date(a[sortField] || 0) - new Date(b[sortField] || 0);
+        if (diff !== 0) return diff * dir;
+      }
+      return (new Date(a.createdAt || 0) - new Date(b.createdAt || 0)) * dir;
+    });
 
-    res.json({ success: true, count: transactions.length, data: transactions });
+    res.json({ success: true, count: combined.length, data: combined });
   } catch (err) {
     next(err);
   }
