@@ -17,11 +17,12 @@ const sendTokenResponse = (user, statusCode, res) => {
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
 
+  const isProd = process.env.NODE_ENV === 'production';
   const cookieOptions = {
-    httpOnly: true,                             // Not accessible via document.cookie
-    secure: process.env.NODE_ENV === 'production', // HTTPS only in production
-    sameSite: 'lax',                            // CSRF protection
-    maxAge: 7 * 24 * 60 * 60 * 1000,           // 7 days in milliseconds
+    httpOnly: true,                      // Not accessible via document.cookie
+    secure: isProd,                      // HTTPS only in production (required for SameSite=None)
+    sameSite: isProd ? 'none' : 'lax',   // Cross-site cookies for Vercel frontend + Render backend
+    maxAge: 7 * 24 * 60 * 60 * 1000,     // 7 days in milliseconds
   };
 
   res
@@ -116,11 +117,12 @@ const login = async (req, res, next) => {
 
 // ── POST /api/auth/logout ────────────────────────────────────────────────────
 const logout = (req, res) => {
+  const isProd = process.env.NODE_ENV === 'production';
   res
     .cookie('token', '', {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
       expires: new Date(0),
     })
     .json({ success: true, message: 'Logged out successfully.' });

@@ -28,14 +28,30 @@ connectDB();
 // ── Initialize Express ────────────────────────────────────────────────────────
 const app = express();
 
+// Trust reverse proxy (Render/Vercel) so HTTPS secure cookies work properly
+app.set('trust proxy', 1);
+
 // ── Global Middleware ─────────────────────────────────────────────────────────
 
-// CORS: allow requests from Vite dev server with credentials (cookies)
+// CORS: allow requests from configured origins (comma-separated) with credentials (cookies)
+const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin:      process.env.CLIENT_ORIGIN || 'http://localhost:5173',
-    credentials: true,   // Required for HTTP-only cookies
-    methods:     ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    origin(origin, callback) {
+      // Allow non-browser clients (curl, health checks) with no Origin header
+      if (!origin) return callback(null, true);
+      const cleanOrigin = origin.replace(/\/+$/, '');
+      if (allowedOrigins.includes(cleanOrigin)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
+    credentials: true, // Required for HTTP-only cookies
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
