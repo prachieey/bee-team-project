@@ -4,6 +4,7 @@
 
 import { createContext, useContext, useState, useEffect } from 'react';
 import { getMe, login as loginApi, signup as signupApi, logout as logoutApi } from '../services/authService';
+import { setStoredToken } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -29,6 +30,9 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password, mode = 'user') => {
     const res = await loginApi({ email, password });
+    if (res.data?.token) {
+      setStoredToken(res.data.token);
+    }
     const loginUser = res.data.user || res.data.data;
 
     // Verify authoritative user role from the backend session
@@ -41,7 +45,8 @@ export function AuthProvider({ children }) {
     }
 
     if (mode === 'admin' && verifiedUser?.role !== 'admin') {
-      // Clear issued cookie immediately and deny access without setting user state
+      // Clear issued cookie & token immediately and deny access without setting user state
+      setStoredToken(null);
       try {
         await logoutApi();
       } catch {
@@ -60,6 +65,9 @@ export function AuthProvider({ children }) {
 
   const signup = async (name, email, password, confirmPassword) => {
     const res = await signupApi({ name, email, password, confirmPassword: confirmPassword || password });
+    if (res.data?.token) {
+      setStoredToken(res.data.token);
+    }
     const userData = res.data.user || res.data.data;
     setUser(userData);
     return userData;
@@ -72,6 +80,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear state regardless of server response
     } finally {
+      setStoredToken(null);
       setLoginMode('user');
       setUser(null);
     }
