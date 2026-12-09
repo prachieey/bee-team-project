@@ -28,6 +28,10 @@ const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
  * Helper: compute pending settlements across groups using existing settlementEngine.js
  * Loads groups, expenses, and payments in 3 batched queries (zero N+1 queries).
  */
+/**
+ * Helper: compute pending settlements across groups.
+ * Loads groups, expenses, and payments in 3 batched queries.
+ */
 async function computeAllGroupSettlements(filterGroupId = null) {
   const groupFilter = filterGroupId ? { _id: filterGroupId } : {};
   const expenseFilter = filterGroupId ? { groupId: filterGroupId } : {};
@@ -38,9 +42,11 @@ async function computeAllGroupSettlements(filterGroupId = null) {
       .populate('createdBy', 'name email')
       .populate('members', 'name email role isActive')
       .lean(),
+
     GroupExpense.find(expenseFilter)
       .sort({ date: -1, createdAt: -1 })
       .lean(),
+
     GroupPayment.find(paymentFilter)
       .populate('from', 'name email')
       .populate('to', 'name email')
@@ -49,114 +55,226 @@ async function computeAllGroupSettlements(filterGroupId = null) {
       .lean(),
   ]);
 
-  // Index expenses and payments by groupId
+  // Index expenses by group ID
   const expensesByGroup = new Map();
+
   expenses.forEach((exp) => {
     const rawGid = exp.groupId?._id || exp.groupId;
+
     if (!rawGid) return;
+
     const gid = rawGid.toString();
-    if (!expensesByGroup.has(gid)) expensesByGroup.set(gid, []);
+
+    if (!expensesByGroup.has(gid)) {
+      expensesByGroup.set(gid, []);
+    }
+
     expensesByGroup.get(gid).push(exp);
   });
 
+  // Index payments by group ID
   const paymentsByGroup = new Map();
-  payments.forEach((p) => {
-    const rawGid = p.groupId?._id || p.groupId;
+
+  payments.forEach((payment) => {
+    const rawGid = payment.groupId?._id || payment.groupId;
+
     if (!rawGid) return;
+
     const gid = rawGid.toString();
-    if (!paymentsByGroup.has(gid)) paymentsByGroup.set(gid, []);
-    paymentsByGroup.get(gid).push(p);
+
+    if (!paymentsByGroup.has(gid)) {
+      paymentsByGroup.set(gid, []);
+    }
+
+    paymentsByGroup.get(gid).push(payment);
   });
 
   const pendingSettlements = [];
   const groupStatsMap = new Map();
 
+  // Calculate pending settlements for existing groups
   for (const group of groups) {
     const gid = group._id.toString();
+
     const groupExpenses = expensesByGroup.get(gid) || [];
     const groupPayments = paymentsByGroup.get(gid) || [];
 
     const memberMap = new Map();
     const memberIds = [];
-    (group.members || []).forEach((m) => {
-      if (!m) return;
-      const mid = (m._id || m).toString();
-      memberIds.push(mid);
-      memberMap.set(mid, {
-        _id: mid,
-        name: m.name || 'Unknown User',
-        email: m.email || '',
+
+    (group.members || []).forEach((member) => {
+      if (!member) return;
+
+      const memberId = (member._id || member).toString();
+
+      memberIds.push(memberId);
+
+      memberMap.set(memberId, {
+        _id: memberId,
+        name: member.name || 'Unknown User',
+        email: member.email || '',
       });
     });
 
-    // Ensure any historical payer/participant/payment party not in current members has fallback info
+    // Calculate balances using the existing settlement engine
     const balances = calculateNetBalances(groupExpenses, memberIds);
 
+    // Apply completed payments to balances
     groupPayments.forEach((payment) => {
       const rawFrom = payment.from?._id || payment.from;
       const rawTo = payment.to?._id || payment.to;
+
       if (!rawFrom || !rawTo) return;
+
       const fromId = rawFrom.toString();
       const toId = rawTo.toString();
-      const amt = Number(payment.amount) || 0;
-      balances[fromId] = (balances[fromId] || 0) + amt;
-      balances[toId] = (balances[toId] || 0) - amt;
 
-      if (!memberMap.has(fromId) && payment.from && typeof payment.from === 'object') {
-        memberMap.set(fromId, { _id: fromId, name: payment.from.name, email: payment.from.email });
+      const amount = Number(payment.amount) || 0;
+
+      balances[fromId] = (balances[fromId] || 0) + amount;
+      balances[toId] = (balances[toId] || 0) - amount;
+
+      if (
+        !memberMap.has(fromId) &&
+        payment.from &&
+        typeof payment.from === 'object'
+      ) {
+        memberMap.set(fromId, {
+          _id: fromId,
+          name: payment.from.name || 'Unknown User',
+          email: payment.from.email || '',
+        });
       }
-      if (!memberMap.has(toId) && payment.to && typeof payment.to === 'object') {
-        memberMap.set(toId, { _id: toId, name: payment.to.name, email: payment.to.email });
+
+      if (
+        !memberMap.has(toId) &&
+        payment.to &&
+        typeof payment.to === 'object'
+      ) {
+        memberMap.set(toId, {
+          _id: toId,
+          name: payment.to.name || 'Unknown User',
+          email: payment.to.email || '',
+        });
       }
     });
 
     const pendingTxns = computeSettlement(balances);
-    const totalExpenseAmount = groupExpenses.reduce((sum, e) => sum + (Number(e.totalAmount) || 0), 0);
-    const totalPaidAmount = groupPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-    const pendingAmount = pendingTxns.reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
-    const latestDate = groupExpenses[0]?.date || group.updatedAt || group.createdAt;
 
+    const totalExpenseAmount = groupExpenses.reduce(
+      (sum, expense) => sum + (Number(expense.totalAmount) || 0),
+      0
+    );
+
+    const totalPaidAmount = groupPayments.reduce(
+      (sum, payment) => sum + (Number(payment.amount) || 0),
+      0
+    );
+
+    const pendingAmount = pendingTxns.reduce(
+      (sum, txn) => sum + (Number(txn.amount) || 0),
+      0
+    );
+
+    const latestDate =
+      groupExpenses[0]?.date ||
+      group.updatedAt ||
+      group.createdAt;
+
+    // Store group statistics
     groupStatsMap.set(gid, {
       expenseCount: groupExpenses.length,
-      totalExpenseAmount: Math.round(totalExpenseAmount * 100) / 100,
+
+      totalExpenseAmount:
+        Math.round(totalExpenseAmount * 100) / 100,
+
       paymentsCount: groupPayments.length,
-      totalPaidAmount: Math.round(totalPaidAmount * 100) / 100,
+
+      totalPaidAmount:
+        Math.round(totalPaidAmount * 100) / 100,
+
       pendingSettlementsCount: pendingTxns.length,
-      pendingAmount: Math.round(pendingAmount * 100) / 100,
+
+      pendingAmount:
+        Math.round(pendingAmount * 100) / 100,
+
       balances,
       pendingTxns,
     });
 
-    pendingTxns.forEach((txn, idx) => {
-      const fromUser = memberMap.get(txn.from) || { _id: txn.from, name: txn.from, email: '' };
-      const toUser = memberMap.get(txn.to) || { _id: txn.to, name: txn.to, email: '' };
+    // Format pending settlement records
+    pendingTxns.forEach((txn, index) => {
+      const fromUser = memberMap.get(txn.from) || {
+        _id: txn.from,
+        name: txn.from,
+        email: '',
+      };
+
+      const toUser = memberMap.get(txn.to) || {
+        _id: txn.to,
+        name: txn.to,
+        email: '',
+      };
+
       pendingSettlements.push({
-        _id: `pending_${gid}_${txn.from}_${txn.to}_${idx}`,
+        _id: `pending_${gid}_${txn.from}_${txn.to}_${index}`,
         status: 'pending',
-        group: { _id: group._id, name: group.name },
+
+        group: {
+          _id: group._id,
+          name: group.name,
+        },
+
         from: fromUser,
         to: toUser,
+
         amount: txn.amount,
         date: latestDate,
       });
     });
   }
 
-  const completedSettlements = payments.map((p) => ({
-    _id: p._id.toString(),
-    status: 'completed',
-    group: p.groupId && typeof p.groupId === 'object'
-      ? { _id: p.groupId._id, name: p.groupId.name }
-      : { _id: p.groupId, name: 'Deleted Group' },
-    from: p.from && typeof p.from === 'object'
-      ? { _id: p.from._id, name: p.from.name, email: p.from.email }
-      : { _id: p.from, name: 'Unknown User', email: '' },
-    to: p.to && typeof p.to === 'object'
-      ? { _id: p.to._id, name: p.to.name, email: p.to.email }
-      : { _id: p.to, name: 'Unknown User', email: '' },
-    amount: Math.round((Number(p.amount) || 0) * 100) / 100,
-    date: p.paidAt || p.createdAt,
-  }));
+  // IMPORTANT:
+  // Exclude completed payments if their group, sender,
+  // or receiver no longer exists in MongoDB.
+  const completedSettlements = payments
+    .filter((payment) => {
+      return (
+        payment.groupId &&
+        payment.groupId._id &&
+        payment.from &&
+        payment.from._id &&
+        payment.to &&
+        payment.to._id
+      );
+    })
+    .map((payment) => ({
+      _id: payment._id.toString(),
+
+      status: 'completed',
+
+      group: {
+        _id: payment.groupId._id,
+        name: payment.groupId.name,
+      },
+
+      from: {
+        _id: payment.from._id,
+        name: payment.from.name,
+        email: payment.from.email,
+      },
+
+      to: {
+        _id: payment.to._id,
+        name: payment.to.name,
+        email: payment.to.email,
+      },
+
+      amount:
+        Math.round((Number(payment.amount) || 0) * 100) / 100,
+
+      date: payment.paidAt || payment.createdAt,
+    }));
 
   return {
     groups,
@@ -198,6 +316,8 @@ const getDashboardStats = async (req, res, next) => {
     startWindow.setMonth(startWindow.getMonth() - (monthsBack - 1));
     startWindow.setDate(1);
     startWindow.setHours(0, 0, 0, 0);
+
+    const validUserIds = await User.distinct('_id');
 
     const [
       userSummaryAgg,
@@ -243,6 +363,11 @@ const getDashboardStats = async (req, res, next) => {
       ]),
       Transaction.aggregate([
         {
+          $match: {
+            userId: { $in: validUserIds },
+          },
+        },
+        {
           $group: {
             _id: '$type',
             count: { $sum: 1 },
@@ -279,7 +404,13 @@ const getDashboardStats = async (req, res, next) => {
         },
       ]),
       Transaction.aggregate([
-        { $match: { type: 'expense', date: { $gte: startWindow } } },
+        {
+          $match: {
+            userId: { $in: validUserIds },
+            type: 'expense',
+            date: { $gte: startWindow },
+          },
+        },
         {
           $group: {
             _id: { year: { $year: '$date' }, month: { $month: '$date' } },
@@ -298,7 +429,12 @@ const getDashboardStats = async (req, res, next) => {
         },
       ]),
       Transaction.aggregate([
-        { $match: { type: 'expense' } },
+        {
+          $match: {
+            userId: { $in: validUserIds },
+            type: 'expense',
+          },
+        },
         {
           $group: {
             _id: '$category',
@@ -1101,6 +1237,8 @@ const getExpenses = async (req, res, next) => {
 };
 
 // ── GET /api/admin/transactions (Personal expenses & income with categories) ─
+
+// ── GET /api/admin/transactions (Personal expenses & income with categories) ─
 const getPersonalTransactions = async (req, res, next) => {
   try {
     const {
@@ -1112,21 +1250,35 @@ const getPersonalTransactions = async (req, res, next) => {
       sortBy = 'date',
       sortOrder = 'desc',
     } = req.query;
+
     const { page, limit, skip } = parsePagination(req.query);
 
-    const filter = {};
+    // Get IDs of users who currently exist
+    const validUserIds = await User.distinct('_id');
+
+    // Every returned transaction must belong to an existing user
+    const filter = {
+      userId: { $in: validUserIds },
+    };
+
     if (type && ['income', 'expense'].includes(type)) {
       filter.type = type;
     }
+
     if (category && category !== 'all') {
       filter.category = category;
     }
+
     if (startDate || endDate) {
       filter.date = {};
+
       if (startDate) {
         const sd = new Date(startDate);
-        if (!isNaN(sd.getTime())) filter.date.$gte = sd;
+        if (!isNaN(sd.getTime())) {
+          filter.date.$gte = sd;
+        }
       }
+
       if (endDate) {
         const ed = new Date(endDate);
         if (!isNaN(ed.getTime())) {
@@ -1134,14 +1286,24 @@ const getPersonalTransactions = async (req, res, next) => {
           filter.date.$lte = ed;
         }
       }
-      if (Object.keys(filter.date).length === 0) delete filter.date;
+
+      if (Object.keys(filter.date).length === 0) {
+        delete filter.date;
+      }
     }
 
     if (search.trim()) {
       const regex = new RegExp(escapeRegex(search.trim()), 'i');
-      const matchingUsers = await User.find({ $or: [{ name: regex }, { email: regex }] })
+
+      const matchingUsers = await User.find({
+        $or: [
+          { name: regex },
+          { email: regex },
+        ],
+      })
         .select('_id')
         .lean();
+
       filter.$or = [
         { description: regex },
         { category: regex },
@@ -1151,16 +1313,30 @@ const getPersonalTransactions = async (req, res, next) => {
 
     const validSortFields = ['date', 'amount', 'createdAt'];
     const sortField = validSortFields.includes(sortBy) ? sortBy : 'date';
-    const sort = { [sortField]: sortOrder === 'asc' ? 1 : -1, createdAt: -1 };
 
-    const [total, transactions, categoryAgg, categoriesList] = await Promise.all([
+    const sort = {
+      [sortField]: sortOrder === 'asc' ? 1 : -1,
+      createdAt: -1,
+    };
+
+    const [
+      total,
+      transactions,
+      categoryAgg,
+      categoriesList,
+    ] = await Promise.all([
+      // Count only transactions belonging to existing users
       Transaction.countDocuments(filter),
+
+      // Fetch only valid users' transactions
       Transaction.find(filter)
         .populate('userId', 'name email')
         .sort(sort)
         .skip(skip)
         .limit(limit)
         .lean(),
+
+      // Category statistics using the same valid-user filter
       Transaction.aggregate([
         { $match: filter },
         {
@@ -1172,26 +1348,35 @@ const getPersonalTransactions = async (req, res, next) => {
         },
         { $sort: { totalAmount: -1 } },
       ]),
-      Transaction.distinct('category'),
+
+      // Only categories belonging to existing users
+      Transaction.distinct('category', filter),
     ]);
 
-    const totalAmount = categoryAgg.reduce((sum, c) => sum + c.totalAmount, 0);
+    const totalAmount = categoryAgg.reduce(
+      (sum, c) => sum + c.totalAmount,
+      0
+    );
 
     res.json({
       success: true,
       data: transactions,
+
       summary: {
         count: total,
         totalAmount: Math.round(totalAmount * 100) / 100,
+
         categoryBreakdown: categoryAgg.map((c) => ({
           category: c._id,
           count: c.count,
           totalAmount: Math.round(c.totalAmount * 100) / 100,
         })),
       },
+
       filterOptions: {
         categories: categoriesList.sort(),
       },
+
       pagination: {
         page,
         limit,
@@ -1203,6 +1388,7 @@ const getPersonalTransactions = async (req, res, next) => {
     next(err);
   }
 };
+
 
 // ── GET /api/admin/settlements ───────────────────────────────────────────────
 const getSettlements = async (req, res, next) => {
