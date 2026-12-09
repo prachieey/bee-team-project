@@ -2,14 +2,125 @@
 .groups-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 1.5rem;
+  gap: 1.25rem;
+}
+
+.groups-create-form .form-group {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.group-name-input {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.group-name-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.85;
 }
 
 .form-hint {
-  font-size: 0.8rem;
+  display: block;
+  font-size: 0.82rem;
+  line-height: 1.45;
   color: var(--text-muted);
-  margin-top: 0.25rem;
+  margin-top: 0.35rem;
 }
-.groups-grid { gap: 1.25rem; }
+
+.group-members-textarea {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.5;
+}
+
+.group-members-textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
+/* Balanced Empty State Layout */
+.groups-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0;
+}
+
+.groups-empty-state .empty-state-icon {
+  margin-top: 0.25rem;
+  margin-bottom: 0.85rem;
+}
+
+.groups-empty-heading {
+  max-width: 560px;
+  margin: 0 0 0.75rem !important;
+  line-height: 1.3 !important;
+}
+
+.groups-empty-sub {
+  max-width: 520px;
+  margin: 0 0 1rem !important;
+  line-height: 1.55 !important;
+}
+
+.groups-empty-userid-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.55rem 0.9rem;
+  margin-bottom: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  max-width: 100%;
+}
+
+.groups-userid-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.groups-userid-code {
+  font-size: 0.82rem;
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+.groups-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.groups-copy-btn:hover {
+  border-color: var(--ink);
+  background: var(--lime);
+  color: var(--ink);
+}
+
+.groups-copy-btn.copied {
+  background: var(--green-soft);
+  color: var(--green-deep);
+  border-color: transparent;
+}
+
 .form-reveal { background: var(--lilac); }
 .group-switcher-wrapper, .group-switcher-select { border: 0; border-radius: var(--radius-pill); background: var(--bg-surface); color: var(--ink); }

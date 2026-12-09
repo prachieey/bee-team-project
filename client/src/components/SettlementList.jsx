@@ -195,8 +195,8 @@ function SettlementList({
             <div className="settled-icon-circle">
               <CheckCircle2 size={36} color="var(--income-green)" />
             </div>
-              <h4>All square.</h4>
-              <p>Nobody owes anybody. Enjoy it.</p>
+              <h4>You&apos;re all settled up!</h4>
+              <p>No pending repayments in this group — everyone&apos;s balances are square.</p>
           </div>
         ) : transactions.length === 0 ? (
           <div className="all-settled-box">

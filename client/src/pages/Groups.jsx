@@ -1,20 +1,23 @@
 // src/pages/Groups.jsx
 // Group management: list, create, and manage groups
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { getGroups, createGroup, deleteGroup } from '../services/groupService';
 import { useAuth } from '../context/AuthContext';
 import GroupCard from '../components/GroupCard';
 import ConfirmModal from '../components/ConfirmModal';
 import LoadingSpinner from '../components/LoadingSpinner';
-import { Users2, PlusCircle, UserPlus, X, AlertCircle } from 'lucide-react';
+import { Users2, PlusCircle, UserPlus, X, AlertCircle, Copy, Check } from 'lucide-react';
 import './Groups.css';
 
 function Groups({ onToast }) {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(() => searchParams.get('create') === 'true');
   const [deleteModalGroupId, setDeleteModalGroupId] = useState(null);
+  const [copiedUserId, setCopiedUserId] = useState(false);
 
   // Form states
   const [name, setName] = useState('');
@@ -91,6 +94,18 @@ function Groups({ onToast }) {
     }
   };
 
+  const handleCopyUserId = async () => {
+    if (!user?._id) return;
+    try {
+      await navigator.clipboard?.writeText(user._id);
+      setCopiedUserId(true);
+      setTimeout(() => setCopiedUserId(false), 2000);
+      onToast?.('User ID copied to clipboard.', 'info');
+    } catch {
+      onToast?.('Could not copy User ID. Please copy it manually.', 'error');
+    }
+  };
+
   return (
     <div className="container">
       {/* Page Header */}
@@ -137,12 +152,13 @@ function Groups({ onToast }) {
             </div>
           )}
 
-          <form onSubmit={handleCreateGroup}>
+          <form onSubmit={handleCreateGroup} className="groups-create-form">
             <div className="form-group" style={{ marginBottom: '1.25rem' }}>
               <label htmlFor="group-name">Group Name</label>
               <input
                 id="group-name"
                 type="text"
+                className="group-name-input"
                 placeholder="e.g. Goa Trip 2026, Flat 402 Expenses, Weekend Outing"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -152,17 +168,21 @@ function Groups({ onToast }) {
 
             <div className="form-group" style={{ marginBottom: '1.25rem' }}>
               <label htmlFor="group-members">
-                Add Members by User ID (comma or newline separated)
+                Add Friends (Email or User ID)
               </label>
               <textarea
                 id="group-members"
+                className="group-members-textarea"
                 rows="3"
-                placeholder="Paste friend User IDs (e.g. 6756a1b2c3d4e5f678901234)"
+                placeholder="Enter friend email addresses or User IDs"
                 value={memberInputs}
                 onChange={(e) => setMemberInputs(e.target.value)}
               />
               <span className="form-hint">
-                Friends can copy their SettleUp User ID from their Profile page. You (<code>{user?._id}</code>) will automatically be added as the group administrator.
+                You can add friends using their registered email address or User ID. Separate multiple entries with commas.
+              </span>
+              <span className="form-hint" style={{ marginTop: '0.15rem' }}>
+                You (<code>{user?._id}</code>) will automatically be added as the group administrator.
               </span>
             </div>
 
@@ -184,19 +204,30 @@ function Groups({ onToast }) {
           <LoadingSpinner size="md" />
         ) : groups.length === 0 ? (
           <div className="section-card">
-            <div className="empty-state">
+            <div className="empty-state groups-empty-state">
               <Users2 className="empty-state-icon" />
-              <p>No groups yet. Start one with your flatmates, trip crew or friends and stop doing math in your head.</p>
-              <span className="empty-state-sub">
-                Create a group above or share your User ID (<code>{user?._id}</code>) with a friend to be added to their group.
+              <p className="groups-empty-heading">
+                No groups yet. Start one with your flatmates, trip crew or friends and stop doing math in your head.
+              </p>
+              <span className="empty-state-sub groups-empty-sub">
+                Create a group above or share your User ID with a friend so they can add you to their group.
               </span>
-              <button
-                className="btn-primary btn-sm"
-                onClick={() => setShowCreate(true)}
-                style={{ marginTop: '1.25rem' }}
-              >
-                <PlusCircle size={14} /> Start your first group
-              </button>
+
+              {user?._id && (
+                <div className="groups-empty-userid-row">
+                  <span className="groups-userid-label">Your User ID:</span>
+                  <code className="groups-userid-code">{user._id}</code>
+                  <button
+                    type="button"
+                    className={`groups-copy-btn ${copiedUserId ? 'copied' : ''}`}
+                    onClick={handleCopyUserId}
+                    aria-label="Copy User ID"
+                  >
+                    {copiedUserId ? <Check size={13} /> : <Copy size={13} />}
+                    <span>{copiedUserId ? 'Copied!' : 'Copy'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ) : (

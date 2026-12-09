@@ -5,7 +5,15 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { getGroups, getGroupSettlement, getGroup } from '../services/groupService';
 import SettlementList from '../components/SettlementList';
 import LoadingSpinner from '../components/LoadingSpinner';
-import { Scale, Users2, ArrowLeft, ChevronRight, Layers } from 'lucide-react';
+import {
+  Scale,
+  Users2,
+  ChevronRight,
+  Layers,
+  PlusCircle,
+  ReceiptText,
+  RotateCw,
+} from 'lucide-react';
 import './Settlement.css';
 
 function Settlement({ onToast }) {
@@ -13,36 +21,55 @@ function Settlement({ onToast }) {
   const navigate = useNavigate();
 
   const [groups, setGroups] = useState([]);
+  const [groupsLoading, setGroupsLoading] = useState(true);
+  const [groupsError, setGroupsError] = useState('');
   const [selectedGroupId, setSelectedGroupId] = useState(routeGroupId || '');
   const [currentGroup, setCurrentGroup] = useState(null);
   const [settlementData, setSettlementData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [settlementLoading, setSettlementLoading] = useState(false);
 
-  // Load all user groups for the switcher dropdown
-  useEffect(() => {
-    const fetchGroupsList = async () => {
-      try {
-        const res = await getGroups();
-        const grps = res.data.data || [];
-        setGroups(grps);
-        if (!routeGroupId && grps.length > 0) {
-          setSelectedGroupId(grps[0]._id);
-        }
-      } catch (err) {
-        console.error('Failed to load groups list:', err);
+  // 1. Fetch user's groups on mount / route change
+  const fetchGroupsList = useCallback(async () => {
+    try {
+      setGroupsLoading(true);
+      setGroupsError('');
+      const res = await getGroups();
+      const grps = res.data.data || [];
+      setGroups(grps);
+
+      if (routeGroupId) {
+        setSelectedGroupId(routeGroupId);
+      } else if (grps.length > 0) {
+        setSelectedGroupId((prev) =>
+          prev && grps.some((g) => g._id === prev) ? prev : grps[0]._id
+        );
+      } else {
+        setSelectedGroupId('');
+        setCurrentGroup(null);
+        setSettlementData(null);
       }
-    };
-    fetchGroupsList();
-  }, [routeGroupId]);
+    } catch (err) {
+      console.error('Failed to load groups list:', err);
+      const msg = err.response?.data?.message || 'Could not load your groups. Please retry.';
+      setGroupsError(msg);
+      onToast?.(msg, 'error');
+    } finally {
+      setGroupsLoading(false);
+    }
+  }, [routeGroupId, onToast]);
 
-  // Load settlement data whenever selectedGroupId changes
+  useEffect(() => {
+    fetchGroupsList();
+  }, [fetchGroupsList]);
+
+  // 2. Load settlement data whenever an active group ID is available
   const loadSettlement = useCallback(async (gId) => {
     if (!gId) {
-      setLoading(false);
+      setSettlementLoading(false);
       return;
     }
     try {
-      setLoading(true);
+      setSettlementLoading(true);
       const [grpRes, setRes] = await Promise.all([
         getGroup(gId),
         getGroupSettlement(gId),
@@ -51,9 +78,10 @@ function Settlement({ onToast }) {
       setSettlementData(setRes.data.data);
     } catch (err) {
       console.error('Failed to load settlement:', err);
+      setSettlementData(null);
       onToast?.('Could not calculate group settlement.', 'error');
     } finally {
-      setLoading(false);
+      setSettlementLoading(false);
     }
   }, [onToast]);
 
@@ -78,18 +106,22 @@ function Settlement({ onToast }) {
     });
   }
 
+  const isLoading = groupsLoading || settlementLoading;
+
   return (
     <div className="container">
       {/* Page Header */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">Settle <em style={{ fontFamily: 'var(--font-serif)', fontWeight: 400 }}>up</em></h1>
+          <h1 className="page-title">
+            Settle <em style={{ fontFamily: 'var(--font-serif)', fontWeight: 400 }}>up</em>
+          </h1>
           <p className="page-subtitle">
             A simple, fair way to get everyone square
           </p>
         </div>
 
-        {groups.length > 0 && (
+        {!groupsLoading && groups.length > 0 && (
           <div className="group-switcher-wrapper">
             <span className="switcher-label">
               <Layers size={15} />
@@ -111,26 +143,81 @@ function Settlement({ onToast }) {
         )}
       </div>
 
-      {loading ? (
+      {/* State 1: Loading */}
+      {isLoading ? (
         <LoadingSpinner fullPage={true} size="lg" />
-      ) : groups.length === 0 ? (
-        <div className="section-card">
-          <div className="empty-state">
-            <Users2 className="empty-state-icon" />
-            <p>All square — once you start a group.</p>
-            <span className="empty-state-sub">
-              Create an expense group, log your shared bills, and SettleUp will compute settlements.
-            </span>
-            <Link to="/groups" className="btn-primary btn-sm" style={{ marginTop: '1.25rem' }}>
-              Start a group
-            </Link>
+      ) : groupsError ? (
+        <div className="section-card settlement-empty-card">
+          <div className="settlement-empty-state">
+            <div className="settlement-empty-illustration error" aria-hidden="true">
+              <div className="illus-badge-main">
+                <Scale size={30} />
+              </div>
+            </div>
+            <h2 className="settlement-empty-title">Could not load settlements</h2>
+            <p className="settlement-empty-desc">{groupsError}</p>
+            <button type="button" className="btn-primary" onClick={fetchGroupsList}>
+              <RotateCw size={16} />
+              <span>Try Again</span>
+            </button>
+          </div>
+        </div>
+      ) : groups.length === 0 && !routeGroupId ? (
+        /* State 2: No Groups Yet */
+        <div className="section-card settlement-empty-card">
+          <div className="settlement-empty-state">
+            <div className="settlement-empty-illustration" aria-hidden="true">
+              <span className="illus-orb orb-lilac" />
+              <span className="illus-orb orb-lime" />
+              <div className="illus-badge-main">
+                <Users2 size={30} />
+              </div>
+              <div className="illus-badge-mini left">
+                <ReceiptText size={15} />
+              </div>
+              <div className="illus-badge-mini right">
+                <Scale size={15} />
+              </div>
+            </div>
+
+            <h2 className="settlement-empty-title">No Groups Yet!</h2>
+            <p className="settlement-empty-desc">
+              You haven&apos;t created or joined any groups yet. Create a group or join an
+              existing one to start managing shared expenses and settling balances.
+            </p>
+
+            <div className="settlement-empty-actions">
+              <Link to="/groups?create=true" className="btn-primary">
+                <PlusCircle size={17} />
+                <span>Create Your First Group</span>
+              </Link>
+            </div>
+
+            <p className="settlement-empty-hint">
+              Already splitting with friends? Share your SettleUp ID from your{' '}
+              <Link to="/profile" className="settlement-inline-link">
+                Profile
+              </Link>{' '}
+              so they can add you to their group.
+            </p>
           </div>
         </div>
       ) : !settlementData ? (
-        <div className="section-card">
-          <p className="empty-state">Select a group above to calculate its settlement.</p>
+        <div className="section-card settlement-empty-card">
+          <div className="settlement-empty-state">
+            <div className="settlement-empty-illustration" aria-hidden="true">
+              <div className="illus-badge-main">
+                <Scale size={30} />
+              </div>
+            </div>
+            <h2 className="settlement-empty-title">Select a Group</h2>
+            <p className="settlement-empty-desc">
+              Choose one of your groups above to inspect balances and calculate optimal repayments.
+            </p>
+          </div>
         </div>
       ) : (
+        /* State 3: Groups Exist & Settlement Loaded */
         <div>
           {/* Active Group Banner Bar */}
           <div className="settlement-group-bar">
@@ -148,18 +235,15 @@ function Settlement({ onToast }) {
             </Link>
           </div>
 
-          
-{/* Settlement List */}
-<SettlementList
-  netBalances={settlementData.netBalances}
-  transactions={settlementData.transactions || settlementData.settlementPlan || []}
-  paymentHistory={settlementData.paymentHistory || []}
-  memberMap={memberMap}
-  onToast={onToast}
-  groupId={selectedGroupId || routeGroupId}
-  onRefresh={() => loadSettlement(selectedGroupId || routeGroupId)}
-/>
-
+          <SettlementList
+            netBalances={settlementData.netBalances}
+            transactions={settlementData.transactions || settlementData.settlementPlan || []}
+            paymentHistory={settlementData.paymentHistory || []}
+            memberMap={memberMap}
+            onToast={onToast}
+            groupId={selectedGroupId || routeGroupId}
+            onRefresh={() => loadSettlement(selectedGroupId || routeGroupId)}
+          />
         </div>
       )}
     </div>
