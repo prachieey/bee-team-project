@@ -105,13 +105,9 @@ NODE_ENV=development
 FRONTEND_URL=http://localhost:5173
 CLIENT_ORIGIN=http://localhost:5173
 
-# Gmail SMTP (requires 2-Step Verification + Google App Password)
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_SECURE=false
-SMTP_USER=<your-project-gmail@gmail.com>
-SMTP_PASS=<your-16-character-google-app-password>
-EMAIL_FROM=SettleUp <your-project-gmail@gmail.com>
+# Resend API email delivery (requires a verified sender domain in Resend)
+RESEND_API_KEY=re_your_actual_key
+EMAIL_FROM=SettleUp <no-reply@your-verified-domain.com>
 ```
 
 #### Production Deployment (Render Backend + Vercel/Render Frontend)
@@ -126,12 +122,8 @@ Configure these environment variables in your **Render Backend Service**:
 | `JWT_EXPIRES_IN` | `7d` |
 | `FRONTEND_URL` | Deployed HTTPS frontend URL (e.g. `https://settleup.vercel.app`) |
 | `CLIENT_ORIGIN` | Comma-separated allowed CORS origins (e.g. `https://settleup.vercel.app`) |
-| `SMTP_HOST` | `smtp.gmail.com` |
-| `SMTP_PORT` | `587` (STARTTLS) |
-| `SMTP_SECURE` | `false` (for port `587` STARTTLS) |
-| `SMTP_USER` | Your project Gmail address (`your-project-gmail@gmail.com`) |
-| `SMTP_PASS` | Your 16-character Google App Password (without spaces or with App Password as generated) |
-| `EMAIL_FROM` | `SettleUp <your-project-gmail@gmail.com>` |
+| `RESEND_API_KEY` | Your Resend API key (`re_...`) |
+| `EMAIL_FROM` | Verified sender address in Resend (e.g. `SettleUp <no-reply@your-verified-domain.com>`) |
 
 Configure in your **Frontend (Vercel / Render Static Site)**:
 

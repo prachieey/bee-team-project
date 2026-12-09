@@ -1,161 +1,89 @@
 // server/verifyEmailVerification.js
-// End-to-End Automated Verification Suite for SettleUp Email Verification
-// Uses a real local TCP SMTP server + Express app + MongoDB and cleans up test records.
+// End-to-End Automated Verification Suite for SettleUp Email Verification (Resend API)
+// Intercepts https://api.resend.com/emails via global.fetch while exercising the real Resend SDK, Express app, and MongoDB.
 
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const assert = require('assert');
-const net = require('net');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
 const User = require('./models/User');
 
-// Lightweight RFC-compliant local SMTP server for real Nodemailer end-to-end testing
-function startMockSmtpServer() {
-  const sentMessages = [];
-  let failAuth = false;
-  let failData = false;
+function setupResendFetchStub() {
+  const originalFetch = global.fetch;
+  const sentEmails = [];
+  let failNextWith = null;
 
-  const server = net.createServer((socket) => {
-    socket.setEncoding('utf8');
-    let buffer = '';
-    let inData = false;
-    let dataBuffer = '';
-    let authStage = 0;
-    let currentEnvelope = { from: '', to: [] };
+  global.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    if (url.startsWith('https://api.resend.com/')) {
+      const headers = init.headers instanceof Headers
+        ? Object.fromEntries(init.headers.entries())
+        : (init.headers || {});
+      const authHeader = headers.authorization || headers.Authorization || '';
+      const rawBody = typeof init.body === 'string' ? init.body : '';
+      const payload = rawBody ? JSON.parse(rawBody) : {};
 
-    const sendLine = (line) => socket.write(`${line}\r\n`);
-    sendLine('220 localhost ESMTP SettleUpTestSMTP');
-
-    socket.on('data', (chunk) => {
-      buffer += chunk;
-
-      while (true) {
-        if (inData) {
-          const endIdx = buffer.indexOf('\r\n.\r\n');
-          if (endIdx === -1) {
-            break;
+      if (failNextWith) {
+        const failure = failNextWith;
+        return new Response(
+          JSON.stringify({
+            name: failure.name || 'validation_error',
+            message: failure.message || 'Simulated Resend API error',
+            statusCode: failure.status || 422,
+          }),
+          {
+            status: failure.status || 422,
+            headers: { 'Content-Type': 'application/json' },
           }
-          dataBuffer += buffer.slice(0, endIdx);
-          buffer = buffer.slice(endIdx + 5);
-          inData = false;
-
-          if (failData) {
-            sendLine('451 Requested action aborted: simulated SMTP failure');
-          } else {
-            sentMessages.push({
-              from: currentEnvelope.from,
-              to: [...currentEnvelope.to],
-              raw: dataBuffer,
-            });
-            sendLine('250 2.0.0 Ok: queued');
-          }
-          dataBuffer = '';
-          continue;
-        }
-
-        const lineEnd = buffer.indexOf('\r\n');
-        if (lineEnd === -1) break;
-
-        const line = buffer.slice(0, lineEnd);
-        buffer = buffer.slice(lineEnd + 2);
-        const upper = line.toUpperCase();
-
-        if (authStage === 1) {
-          authStage = 2;
-          sendLine('334 UGFzc3dvcmQ6'); // Password:
-          continue;
-        }
-        if (authStage === 2) {
-          authStage = 0;
-          if (failAuth) {
-            sendLine('535 5.7.8 Authentication credentials invalid');
-          } else {
-            sendLine('235 2.7.0 Authentication successful');
-          }
-          continue;
-        }
-
-        if (upper.startsWith('EHLO') || upper.startsWith('HELO')) {
-          sendLine('250-localhost');
-          sendLine('250 AUTH PLAIN LOGIN');
-        } else if (upper.startsWith('AUTH PLAIN')) {
-          if (failAuth) {
-            sendLine('535 5.7.8 Authentication credentials invalid');
-          } else {
-            sendLine('235 2.7.0 Authentication successful');
-          }
-        } else if (upper.startsWith('AUTH LOGIN')) {
-          authStage = 1;
-          sendLine('334 VXNlcm5hbWU6'); // Username:
-        } else if (upper.startsWith('MAIL FROM:')) {
-          currentEnvelope = { from: line.slice(10).trim(), to: [] };
-          sendLine('250 2.1.0 Ok');
-        } else if (upper.startsWith('RCPT TO:')) {
-          currentEnvelope.to.push(line.slice(8).trim());
-          sendLine('250 2.1.5 Ok');
-        } else if (upper === 'DATA') {
-          inData = true;
-          dataBuffer = '';
-          sendLine('354 End data with <CR><LF>.<CR><LF>');
-        } else if (upper === 'QUIT') {
-          sendLine('221 2.0.0 Bye');
-          socket.end();
-        } else if (upper === 'NOOP') {
-          sendLine('250 2.0.0 Ok');
-        } else {
-          sendLine('502 Command not implemented');
-        }
+        );
       }
-    });
-  });
 
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      resolve({
-        port,
-        sentMessages,
-        setFailAuth: (val) => { failAuth = val; },
-        setFailData: (val) => { failData = val; },
-        close: () => new Promise((res) => server.close(res)),
+      const id = `email_test_${sentEmails.length + 1}`;
+      sentEmails.push({
+        url,
+        authHeader,
+        payload,
       });
-    });
-  });
+
+      return new Response(JSON.stringify({ id }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    return originalFetch(input, init);
+  };
+
+  return {
+    sentEmails,
+    setFailure: (errConfig) => { failNextWith = errConfig; },
+    restore: () => { global.fetch = originalFetch; },
+  };
 }
 
-function decodeQuotedPrintable(raw) {
-  return raw
-    .replace(/=\r?\n/g, '')
-    .replace(/=([0-9A-Fa-f]{2})/g, (_m, hex) => String.fromCharCode(parseInt(hex, 16)));
-}
-
-function extractTokenFromEmail(rawEmail) {
-  const decoded = decodeQuotedPrintable(rawEmail);
-  const match = decoded.match(/\/verify-email\?token=([a-f0-9]+)/i);
+function extractTokenFromEmail(emailPayload) {
+  const source = `${emailPayload?.text || ''}\n${emailPayload?.html || ''}`;
+  const match = source.match(/\/verify-email\?token=([a-f0-9]+)/i);
   return match ? match[1] : null;
 }
 
 async function run() {
-  const smtp = await startMockSmtpServer();
+  const resendStub = setupResendFetchStub();
 
-  // Configure env before requiring app/services
+  // Configure deterministic test env before loading app/services
   process.env.NODE_ENV = 'test';
-  process.env.SMTP_HOST = '127.0.0.1';
-  process.env.SMTP_PORT = String(smtp.port);
-  process.env.SMTP_SECURE = 'false';
-  process.env.SMTP_USER = 'test-smtp-user';
-  process.env.SMTP_PASS = 'test-smtp-pass';
+  process.env.RESEND_API_KEY = 're_test_dummy_key_123456';
   process.env.EMAIL_FROM = 'SettleUp <no-reply@settleup.test>';
   process.env.FRONTEND_URL = 'http://localhost:5173';
   process.env.CLIENT_ORIGIN = 'http://localhost:5173';
 
   const connectDB = require('./config/db');
   const app = require('./server');
-  const { getSmtpConfig, verifyEmailConnection } = require('./services/emailService');
+  const { getEmailConfig, getResendClient } = require('./services/emailService');
   const { buildVerificationUrl } = require('./controllers/authController');
 
   await connectDB();
@@ -178,19 +106,31 @@ async function run() {
 
   const ts = Date.now();
   const testEmail = `verify_user_${ts}@example.com`;
-  const failEmail = `smtp_fail_${ts}@example.com`;
+  const failEmail = `resend_fail_${ts}@example.com`;
   const legacyEmail = `legacy_user_${ts}@example.com`;
   const password = 'StrongPassword123!';
   const createdEmails = [testEmail, failEmail, legacyEmail];
 
   try {
-    console.log('\n▶ [Email Verification Audit] Starting tests...');
+    console.log('\n▶ [Resend Email Verification Audit] Starting tests...');
 
-    // 1. Verify SMTP connection check passes
-    const smtpOk = await verifyEmailConnection();
-    assert.strictEqual(smtpOk, true, 'verifyEmailConnection() should succeed against test SMTP server');
+    // 1. Resend client initializes and config validation enforces RESEND_API_KEY and EMAIL_FROM
+    const { client, config } = getResendClient();
+    assert.ok(client && typeof client.emails?.send === 'function', 'Resend client must initialize');
+    assert.strictEqual(config.from, 'SettleUp <no-reply@settleup.test>');
 
-    // 2. New user signs up -> user created (unverified), email delivered, no JWT issued
+    const savedKey = process.env.RESEND_API_KEY;
+    const savedFrom = process.env.EMAIL_FROM;
+    delete process.env.RESEND_API_KEY;
+    assert.throws(() => getEmailConfig(), /RESEND_API_KEY/, 'Missing RESEND_API_KEY must throw');
+    process.env.RESEND_API_KEY = savedKey;
+    delete process.env.EMAIL_FROM;
+    assert.throws(() => getEmailConfig(), /EMAIL_FROM/, 'Missing EMAIL_FROM must throw');
+    process.env.EMAIL_FROM = 'SettleUp verify@settleup.test';
+    assert.strictEqual(getEmailConfig().from, 'SettleUp <verify@settleup.test>');
+    process.env.EMAIL_FROM = savedFrom;
+
+    // 2. New user signs up -> user created (unverified), Resend API called, no JWT issued
     const signupRes = await api('/auth/signup', {
       method: 'POST',
       body: { name: 'Verify Test User', email: testEmail, password, confirmPassword: password },
@@ -201,15 +141,18 @@ async function run() {
     assert.ok(!signupRes.cookie || !signupRes.cookie.includes('token='), 'Signup must NOT set auth cookie');
     assert.strictEqual(signupRes.data.user.isVerified, false);
 
-    assert.strictEqual(smtp.sentMessages.length, 1, 'Exactly 1 verification email must be sent');
-    const firstEmailRaw = smtp.sentMessages[0].raw;
-    const decodedFirstEmail = decodeQuotedPrintable(firstEmailRaw);
-    assert.ok(decodedFirstEmail.includes('SettleUp'), 'Email must include SettleUp branding');
-    assert.ok(decodedFirstEmail.includes('Verify Email Address'), 'Email must include CTA button text');
-    assert.ok(decodedFirstEmail.includes('http://localhost:5173/verify-email?token='), 'Email must include verification URL');
-    assert.ok(decodedFirstEmail.includes('24 hours'), 'Email must include expiry details');
+    assert.strictEqual(resendStub.sentEmails.length, 1, 'Exactly 1 Resend API email request must be sent');
+    const firstCall = resendStub.sentEmails[0];
+    assert.strictEqual(firstCall.url, 'https://api.resend.com/emails');
+    assert.strictEqual(firstCall.authHeader, `Bearer ${savedKey}`);
+    assert.strictEqual(firstCall.payload.from, 'SettleUp <no-reply@settleup.test>');
+    assert.deepStrictEqual(firstCall.payload.to, testEmail);
+    assert.ok(firstCall.payload.html.includes('SettleUp'), 'Email must include SettleUp branding');
+    assert.ok(firstCall.payload.html.includes('Verify Email Address'), 'Email must include CTA button');
+    assert.ok(firstCall.payload.html.includes('http://localhost:5173/verify-email?token='), 'Email must include frontend verification URL');
+    assert.ok(firstCall.payload.html.includes('24 hours'), 'Email must include expiry details');
 
-    const token1 = extractTokenFromEmail(firstEmailRaw);
+    const token1 = extractTokenFromEmail(firstCall.payload);
     assert.ok(token1 && token1.length >= 32, 'Email must contain cryptographically secure verification token');
 
     // Verify only hashed token is stored in MongoDB (never raw token)
@@ -238,7 +181,7 @@ async function run() {
     assert.strictEqual(unverifiedLogin.status, 403, 'Unverified login must return 403');
     assert.strictEqual(unverifiedLogin.data.message, 'Please verify your email address before logging in.');
 
-    // 5. Unverified user cannot access protected APIs even with a forged/prior JWT
+    // 5. Unverified user cannot access protected APIs
     const forgedToken = jwt.sign({ id: dbUserBefore._id, role: 'user' }, process.env.JWT_SECRET, { expiresIn: '1h' });
     const protectedRes = await api('/auth/me', {
       headers: { Authorization: `Bearer ${forgedToken}` },
@@ -251,8 +194,8 @@ async function run() {
       body: { email: testEmail },
     });
     assert.strictEqual(resendRes.status, 202);
-    assert.strictEqual(smtp.sentMessages.length, 2, 'Resend must send a second verification email');
-    const token2 = extractTokenFromEmail(smtp.sentMessages[1].raw);
+    assert.strictEqual(resendStub.sentEmails.length, 2, 'Resend must send a second verification email');
+    const token2 = extractTokenFromEmail(resendStub.sentEmails[1].payload);
     assert.ok(token2 && token2 !== token1, 'Resend must issue a fresh token');
 
     const resendNonExistent = await api('/auth/resend-verification', {
@@ -261,13 +204,13 @@ async function run() {
     });
     assert.strictEqual(resendNonExistent.status, 202);
     assert.strictEqual(resendNonExistent.data.message, resendRes.data.message, 'Resend must not leak account existence');
-    assert.strictEqual(smtp.sentMessages.length, 2, 'No email sent for non-existent user');
+    assert.strictEqual(resendStub.sentEmails.length, 2, 'No email sent for non-existent user');
 
-    // Previous token1 should now be invalid because token2 replaced it
+    // Replaced token1 should now be invalid
     const staleVerify = await api(`/auth/verify-email/${encodeURIComponent(token1)}`);
     assert.strictEqual(staleVerify.status, 400, 'Replaced token must be rejected');
 
-    // 7. Expired token test (simulate expired timestamp in DB, verify rejection, then restore)
+    // 7. Expired token rejection
     await User.updateOne(
       { _id: dbUserBefore._id },
       { $set: { emailVerificationExpiresAt: new Date(Date.now() - 60000) } }
@@ -276,14 +219,14 @@ async function run() {
     assert.strictEqual(expiredVerify.status, 400, 'Expired token must be rejected');
     assert.strictEqual(expiredVerify.data.code, 'TOKEN_EXPIRED');
 
-    // Request a fresh token after expiry
+    // Request fresh token after expiry
     const resendAfterExpiry = await api('/auth/resend-verification', {
       method: 'POST',
       body: { email: testEmail },
     });
     assert.strictEqual(resendAfterExpiry.status, 202);
-    assert.strictEqual(smtp.sentMessages.length, 3);
-    const token3 = extractTokenFromEmail(smtp.sentMessages[2].raw);
+    assert.strictEqual(resendStub.sentEmails.length, 3);
+    const token3 = extractTokenFromEmail(resendStub.sentEmails[2].payload);
     assert.ok(token3);
 
     // 8. Successful verification via GET /api/auth/verify-email/:token
@@ -299,11 +242,18 @@ async function run() {
     assert.strictEqual(dbUserAfter.emailVerificationTokenHash, undefined, 'Token hash must be cleared');
     assert.strictEqual(dbUserAfter.emailVerificationExpiresAt, undefined, 'Token expiry must be cleared');
 
-    // 9. Reused token must be rejected (single-use)
+    // 9. Already-verified account behavior: reused token rejected, resend does not send email, login succeeds
     const reuseRes = await api(`/auth/verify-email/${encodeURIComponent(token3)}`);
     assert.strictEqual(reuseRes.status, 400, 'Reused token must be rejected');
 
-    // 10. Invalid token must be rejected
+    const resendVerified = await api('/auth/resend-verification', {
+      method: 'POST',
+      body: { email: testEmail },
+    });
+    assert.strictEqual(resendVerified.status, 202);
+    assert.strictEqual(resendStub.sentEmails.length, 3, 'Verified user must not trigger another email');
+
+    // 10. Invalid token rejected
     const invalidRes = await api('/auth/verify-email/invalid-nonexistent-token-123');
     assert.strictEqual(invalidRes.status, 400, 'Invalid token must be rejected');
 
@@ -321,7 +271,7 @@ async function run() {
     });
     assert.strictEqual(meRes.status, 200, 'Verified user must access GET /api/auth/me');
 
-    // 12. Existing legacy verified user (emailVerifiedAt set, isVerified not explicitly set) can still log in
+    // 12. Existing legacy verified user can still log in
     const legacyHash = await bcrypt.hash(password, 10);
     await User.collection.insertOne({
       name: 'Legacy Verified User',
@@ -339,61 +289,42 @@ async function run() {
     });
     assert.strictEqual(legacyLogin.status, 200, 'Legacy verified user must still be able to log in');
 
-    // 13. SMTP failure during signup rolls back user and returns 503, then retry succeeds
-    smtp.setFailData(true);
+    // 13. Resend API failure during signup rolls back user and returns 503, then retry succeeds
+    resendStub.setFailure({ status: 403, name: 'validation_error', message: 'Domain not verified for sender' });
     const failedSignup = await api('/auth/signup', {
       method: 'POST',
-      body: { name: 'SMTP Fail User', email: failEmail, password, confirmPassword: password },
+      body: { name: 'Resend Fail User', email: failEmail, password, confirmPassword: password },
     });
-    assert.strictEqual(failedSignup.status, 503, 'SMTP failure during signup must return 503');
+    assert.strictEqual(failedSignup.status, 503, 'Resend API failure during signup must return 503');
     assert.strictEqual(failedSignup.data.success, false);
     const orphanedUser = await User.findOne({ email: failEmail });
-    assert.strictEqual(orphanedUser, null, 'Failed SMTP signup must NOT leave orphaned user in MongoDB');
+    assert.strictEqual(orphanedUser, null, 'Failed Resend signup must NOT leave orphaned user in MongoDB');
 
-    smtp.setFailData(false);
+    resendStub.setFailure(null);
     const retrySignup = await api('/auth/signup', {
       method: 'POST',
-      body: { name: 'SMTP Fail User', email: failEmail, password, confirmPassword: password },
+      body: { name: 'Resend Fail User', email: failEmail, password, confirmPassword: password },
     });
-    assert.strictEqual(retrySignup.status, 201, 'Retry signup after SMTP recovery must succeed without 409');
+    assert.strictEqual(retrySignup.status, 201, 'Retry signup after Resend recovery must succeed without 409');
 
-    // 14. Production FRONTEND_URL check
+    // 14. Production FRONTEND_URL validation
     const prevNodeEnv = process.env.NODE_ENV;
     const prevFrontendUrl = process.env.FRONTEND_URL;
     process.env.NODE_ENV = 'production';
-    process.env.FRONTEND_URL = 'https://settleup-app.vercel.app/';
+    process.env.FRONTEND_URL = 'https://settleup-ten.vercel.app/';
     const prodUrl = buildVerificationUrl('abc123');
-    assert.strictEqual(prodUrl, 'https://settleup-app.vercel.app/verify-email?token=abc123');
+    assert.strictEqual(prodUrl, 'https://settleup-ten.vercel.app/verify-email?token=abc123');
     process.env.FRONTEND_URL = 'http://localhost:5173';
     process.env.CLIENT_ORIGIN = '';
     assert.throws(() => buildVerificationUrl('abc123'), /invalid/i, 'Production must reject http://localhost');
     process.env.NODE_ENV = prevNodeEnv;
     process.env.FRONTEND_URL = prevFrontendUrl;
 
-    // 15. Gmail SMTP config & EMAIL_FROM formatting check
-    const prevSmtpHost = process.env.SMTP_HOST;
-    const prevSmtpPort = process.env.SMTP_PORT;
-    const prevSmtpSecure = process.env.SMTP_SECURE;
-    const prevEmailFrom = process.env.EMAIL_FROM;
-    process.env.SMTP_HOST = 'smtp.gmail.com';
-    process.env.SMTP_PORT = '587';
-    process.env.SMTP_SECURE = 'false';
-    process.env.EMAIL_FROM = 'SettleUp settleup.team@gmail.com';
-    const gmailCfg = getSmtpConfig();
-    assert.strictEqual(gmailCfg.host, 'smtp.gmail.com');
-    assert.strictEqual(gmailCfg.port, 587);
-    assert.strictEqual(gmailCfg.secure, false);
-    assert.strictEqual(gmailCfg.from, 'SettleUp <settleup.team@gmail.com>');
-    process.env.SMTP_HOST = prevSmtpHost;
-    process.env.SMTP_PORT = prevSmtpPort;
-    process.env.SMTP_SECURE = prevSmtpSecure;
-    process.env.EMAIL_FROM = prevEmailFrom;
-
-    console.log('   ✓ All 15 email verification & Gmail SMTP assertions passed!');
+    console.log('   ✓ All 14 Resend email verification end-to-end assertions passed!');
   } finally {
+    resendStub.restore();
     await User.deleteMany({ email: { $in: createdEmails } });
     await new Promise((resolve) => httpServer.close(resolve));
-    await smtp.close();
     if (mongoose.connection.readyState !== 0) {
       await mongoose.disconnect();
     }
@@ -401,6 +332,6 @@ async function run() {
 }
 
 run().catch((err) => {
-  console.error('\n❌ EMAIL VERIFICATION AUDIT FAILED:', err);
+  console.error('\n❌ RESEND EMAIL VERIFICATION AUDIT FAILED:', err);
   process.exit(1);
 });

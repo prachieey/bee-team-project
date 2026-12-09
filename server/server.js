@@ -11,7 +11,7 @@ const path         = require('path');
 
 const connectDB    = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
-const { verifyEmailConnection } = require('./services/emailService');
+const { getEmailConfig } = require('./services/emailService');
 
 // ── Route imports ─────────────────────────────────────────────────────────────
 const authRoutes              = require('./routes/auth');
@@ -124,14 +124,13 @@ if (require.main === module) {
     console.log(`   Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(`   Allowed origins: ${allowedOrigins.join(', ')}`);
 
-    if (process.env.SMTP_HOST && process.env.NODE_ENV !== 'test') {
-      verifyEmailConnection()
-        .then(() => {
-          console.log(`✅ SMTP connection verified (${process.env.SMTP_HOST.trim()})`);
-        })
-        .catch((err) => {
-          console.warn(`⚠️  SMTP connection check failed: ${err.message}`);
-        });
+    if (process.env.NODE_ENV !== 'test') {
+      try {
+        getEmailConfig();
+        console.log('✅ Resend email configuration detected');
+      } catch (err) {
+        console.warn(`⚠️  Email service not fully configured: ${err.message}`);
+      }
     }
   });
 }

@@ -1,13 +1,13 @@
-// Reusable email service for SettleUp notifications.
-// SMTP configuration is read from environment variables and validated on demand.
+// Reusable email service for SettleUp notifications via the Resend API.
+// Configuration is read from environment variables and validated on demand.
 
 const crypto = require('crypto');
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
 
-let transporter = null;
-let transporterSignature = '';
+let resendClient = null;
+let clientKeyDigest = '';
 
-const REQUIRED_CONFIG = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'EMAIL_FROM'];
+const REQUIRED_CONFIG = ['RESEND_API_KEY', 'EMAIL_FROM'];
 
 const getSafeConfigError = (missing) => {
   if (missing.length > 0) {
@@ -17,23 +17,13 @@ const getSafeConfigError = (missing) => {
   return new Error('Email service configuration is invalid.');
 };
 
-const parseSecure = (value, port) => {
-  if (value === undefined || String(value).trim() === '') {
-    return port === 465;
-  }
-  const normalized = String(value).trim().toLowerCase();
-  if (normalized === 'true' || value === true) return true;
-  if (normalized === 'false' || value === false) return false;
-  throw new Error('Email service configuration is invalid. SMTP_SECURE must be "true" or "false".');
-};
-
 const formatFromAddress = (rawFrom, rawFromName) => {
   const trimmedFrom = rawFrom.trim();
   if (trimmedFrom.includes('<') && trimmedFrom.includes('>')) {
     return trimmedFrom;
   }
 
-  // Support "Display Name user@gmail.com" format as well as bare "user@gmail.com"
+  // Support "Display Name sender@domain.com" format as well as bare "sender@domain.com"
   const nameAndEmailMatch = trimmedFrom.match(/^(.+?)\s+([^\s<>]+@[^\s<>]+\.[^\s<>]+)$/);
   if (nameAndEmailMatch) {
     const parsedName = nameAndEmailMatch[1].trim().replace(/[<>"]/g, '');
@@ -45,7 +35,12 @@ const formatFromAddress = (rawFrom, rawFromName) => {
   return senderName ? `${senderName} <${trimmedFrom}>` : trimmedFrom;
 };
 
-const getSmtpConfig = () => {
+const extractEmailAddress = (formattedFrom) => {
+  const bracketMatch = formattedFrom.match(/<([^<>]+)>/);
+  return (bracketMatch ? bracketMatch[1] : formattedFrom).trim();
+};
+
+const getEmailConfig = () => {
   const missing = REQUIRED_CONFIG.filter((key) => {
     const value = process.env[key];
     return value === undefined || String(value).trim() === '';
@@ -55,20 +50,17 @@ const getSmtpConfig = () => {
     throw getSafeConfigError(missing);
   }
 
-  const port = Number(process.env.SMTP_PORT);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('Email service configuration is invalid. SMTP_PORT must be a valid port number.');
+  const apiKey = process.env.RESEND_API_KEY.trim();
+  const from = formatFromAddress(process.env.EMAIL_FROM, process.env.EMAIL_FROM_NAME);
+  const senderEmail = extractEmailAddress(from);
+
+  if (!/^\S+@\S+\.\S+$/.test(senderEmail)) {
+    throw new Error('Email service configuration is invalid. EMAIL_FROM must include a valid email address.');
   }
 
   return {
-    host: process.env.SMTP_HOST.trim(),
-    port,
-    secure: parseSecure(process.env.SMTP_SECURE, port),
-    auth: {
-      user: process.env.SMTP_USER.trim(),
-      pass: process.env.SMTP_PASS,
-    },
-    from: formatFromAddress(process.env.EMAIL_FROM, process.env.EMAIL_FROM_NAME),
+    apiKey,
+    from,
   };
 };
 
@@ -76,48 +68,31 @@ const sanitizeLogText = (value) => {
   if (!value) return 'Unknown error';
   return String(value)
     .replace(/([?&]token=)[^&\s]+/gi, '$1[REDACTED]')
-    .replace(/(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi, '$1[REDACTED]');
+    .replace(/(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi, '$1[REDACTED]')
+    .replace(/\bre_[A-Za-z0-9_]+\b/g, '[REDACTED_API_KEY]');
 };
 
-const logSmtpError = (context, err, config = null) => {
+const logEmailError = (context, err) => {
   const details = {
     context,
+    name: err?.name || undefined,
+    statusCode: err?.statusCode || undefined,
     code: err?.code || undefined,
-    responseCode: err?.responseCode || undefined,
-    command: err?.command || undefined,
-    host: config?.host || process.env.SMTP_HOST?.trim() || undefined,
-    port: config?.port || (process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : undefined),
-    secure: config?.secure,
     message: sanitizeLogText(err?.message),
   };
   console.error('[EmailService]', JSON.stringify(details));
 };
 
-const getTransporter = () => {
-  const config = getSmtpConfig();
-  const passDigest = crypto.createHash('sha256').update(String(config.auth.pass)).digest('hex');
-  const requireTLS = !config.secure && (
-    config.host.toLowerCase() === 'smtp.gmail.com'
-    || String(process.env.SMTP_REQUIRE_TLS || '').trim().toLowerCase() === 'true'
-  );
-  const signature = `${config.host}|${config.port}|${config.secure}|${requireTLS}|${config.auth.user}|${passDigest}|${config.from}`;
+const getResendClient = () => {
+  const config = getEmailConfig();
+  const digest = crypto.createHash('sha256').update(config.apiKey).digest('hex');
 
-  if (!transporter || transporterSignature !== signature) {
-    transporter = nodemailer.createTransport({
-      host: config.host,
-      port: config.port,
-      secure: config.secure,
-      requireTLS,
-      auth: config.auth,
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
-    });
-    transporter.defaultFrom = config.from;
-    transporterSignature = signature;
+  if (!resendClient || clientKeyDigest !== digest) {
+    resendClient = new Resend(config.apiKey);
+    clientKeyDigest = digest;
   }
 
-  return { mailTransporter: transporter, config };
+  return { client: resendClient, config };
 };
 
 const validateEmailMessage = ({ to, subject, text, html }) => {
@@ -130,17 +105,17 @@ const validateEmailMessage = ({ to, subject, text, html }) => {
 const sendEmail = async ({ to, subject, text, html }) => {
   validateEmailMessage({ to, subject, text, html });
 
-  let mailTransporter;
+  let client;
   let config;
   try {
-    ({ mailTransporter, config } = getTransporter());
+    ({ client, config } = getResendClient());
   } catch (configErr) {
-    logSmtpError('config_validation', configErr);
+    logEmailError('config_validation', configErr);
     throw configErr;
   }
 
   try {
-    const info = await mailTransporter.sendMail({
+    const result = await client.emails.send({
       from: config.from,
       to,
       subject,
@@ -148,22 +123,32 @@ const sendEmail = async ({ to, subject, text, html }) => {
       html,
     });
 
-    if (
-      (Array.isArray(info?.rejected) && info.rejected.length > 0)
-      || (Array.isArray(info?.accepted) && info.accepted.length === 0)
-    ) {
-      const rejectionError = new Error('SMTP server rejected the email recipient.');
-      rejectionError.code = 'ERECIPIENT';
-      logSmtpError('recipient_rejected', rejectionError, config);
-      throw rejectionError;
+    if (result?.error) {
+      logEmailError('resend_api', result.error);
+      const wrapped = new Error('Email service failed to send the email.');
+      wrapped.code = result.error.name || 'RESEND_ERROR';
+      wrapped.statusCode = result.error.statusCode;
+      throw wrapped;
     }
 
-    return info;
+    if (!result?.data?.id) {
+      const missingIdErr = new Error('Resend API did not return a message ID.');
+      logEmailError('resend_missing_id', missingIdErr);
+      throw missingIdErr;
+    }
+
+    return {
+      success: true,
+      id: result.data.id,
+    };
   } catch (err) {
-    logSmtpError('send_mail', err, config);
+    if (err?.message === 'Email service failed to send the email.') {
+      throw err;
+    }
+    logEmailError('send_mail', err);
     const wrapped = new Error('Email service failed to send the email.');
-    wrapped.code = err?.code;
-    wrapped.responseCode = err?.responseCode;
+    wrapped.code = err?.code || err?.name;
+    wrapped.statusCode = err?.statusCode;
     throw wrapped;
   }
 };
@@ -324,31 +309,9 @@ const sendVerificationEmail = async ({ to, name, verificationUrl, expiresInHours
   });
 };
 
-const verifyEmailConnection = async () => {
-  let mailTransporter;
-  let config;
-  try {
-    ({ mailTransporter, config } = getTransporter());
-  } catch (configErr) {
-    logSmtpError('verify_config', configErr);
-    throw configErr;
-  }
-
-  try {
-    await mailTransporter.verify();
-    return true;
-  } catch (err) {
-    logSmtpError('verify_connection', err, config);
-    const wrapped = new Error('Email service connection verification failed.');
-    wrapped.code = err?.code;
-    wrapped.responseCode = err?.responseCode;
-    throw wrapped;
-  }
-};
-
 module.exports = {
-  getSmtpConfig,
+  getEmailConfig,
+  getResendClient,
   sendEmail,
   sendVerificationEmail,
-  verifyEmailConnection,
 };

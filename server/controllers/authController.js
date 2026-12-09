@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt    = require('jsonwebtoken');
 const User   = require('../models/User');
 const { generateHashedToken, hashToken } = require('../utils/securityTokens');
-const { getSmtpConfig, sendVerificationEmail } = require('../services/emailService');
+const { getEmailConfig, sendVerificationEmail } = require('../services/emailService');
 
 const EMAIL_VERIFICATION_TTL_HOURS = 24;
 const EMAIL_VERIFICATION_TTL_MS = EMAIL_VERIFICATION_TTL_HOURS * 60 * 60 * 1000;
@@ -288,7 +288,7 @@ const signup = async (req, res, next) => {
 
     // Validate email service & frontend URL configuration before persisting the user
     try {
-      getSmtpConfig();
+      getEmailConfig();
       buildVerificationUrl('config-validation-token');
     } catch (configErr) {
       console.error('[AuthController] Signup aborted due to email/URL configuration error:', {
