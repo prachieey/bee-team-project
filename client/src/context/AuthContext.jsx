@@ -65,12 +65,7 @@ export function AuthProvider({ children }) {
 
   const signup = async (name, email, password, confirmPassword) => {
     const res = await signupApi({ name, email, password, confirmPassword: confirmPassword || password });
-    if (res.data?.token) {
-      setStoredToken(res.data.token);
-    }
-    const userData = res.data.user || res.data.data;
-    setUser(userData);
-    return userData;
+    return res.data;
   };
 
 

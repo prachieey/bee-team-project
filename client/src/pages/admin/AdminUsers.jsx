@@ -7,6 +7,9 @@ import {
   getAdminUserById,
   updateAdminUserStatus,
   updateAdminUserRole,
+  getFlaggedAdminUsers,
+  flagAdminUser,
+  resolveAdminUserFlag,
 } from '../../services/adminService';
 import { useAuth } from '../../context/AuthContext';
 import AdminPagination from '../../components/admin/AdminPagination';
@@ -18,6 +21,7 @@ import {
   Eye,
   UserCheck,
   UserX,
+  Flag,
   Shield,
   Users2,
   X,
@@ -38,6 +42,15 @@ function AdminUsers({ onToast }) {
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortOrder, setSortOrder] = useState('desc');
   const [page, setPage] = useState(1);
+  const [userView, setUserView] = useState('all');
+
+  // Moderation list state
+  const [flaggedUsers, setFlaggedUsers] = useState([]);
+  const [flaggedPagination, setFlaggedPagination] = useState(null);
+  const [flaggedLoading, setFlaggedLoading] = useState(false);
+  const [flaggedError, setFlaggedError] = useState('');
+  const [flaggedSearch, setFlaggedSearch] = useState('');
+  const [flaggedPage, setFlaggedPage] = useState(1);
 
   // Detail modal state
   const [detailLoading, setDetailLoading] = useState(false);
@@ -45,6 +58,10 @@ function AdminUsers({ onToast }) {
 
   // Confirmation modal state
   const [confirmAction, setConfirmAction] = useState(null);
+  const [flagTarget, setFlagTarget] = useState(null);
+  const [flagReason, setFlagReason] = useState('');
+  const [flagFormError, setFlagFormError] = useState('');
+  const [flagSubmitting, setFlagSubmitting] = useState(false);
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -77,6 +94,34 @@ function AdminUsers({ onToast }) {
     return () => clearTimeout(timer);
   }, [fetchUsers]);
 
+  const fetchFlaggedUsers = useCallback(async () => {
+    try {
+      setFlaggedLoading(true);
+      setFlaggedError('');
+      const res = await getFlaggedAdminUsers({
+        search: flaggedSearch,
+        page: flaggedPage,
+        limit: 10,
+      });
+      setFlaggedUsers(res.data.data || []);
+      setFlaggedPagination(res.data.pagination || null);
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to load flagged users.';
+      setFlaggedError(msg);
+      onToast?.(msg, 'error');
+    } finally {
+      setFlaggedLoading(false);
+    }
+  }, [flaggedSearch, flaggedPage, onToast]);
+
+  useEffect(() => {
+    if (userView !== 'flagged') return undefined;
+    const timer = setTimeout(() => {
+      fetchFlaggedUsers();
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [fetchFlaggedUsers, userView]);
+
   const handleOpenDetail = async (userId) => {
     try {
       setDetailLoading(true);
@@ -91,6 +136,41 @@ function AdminUsers({ onToast }) {
     }
   };
 
+  const openFlagForm = (user) => {
+    setFlagTarget(user);
+    setFlagReason('');
+    setFlagFormError('');
+  };
+
+  const submitFlag = async () => {
+    const trimmedReason = flagReason.trim();
+    if (!trimmedReason) {
+      setFlagFormError('Enter a reason before flagging this user.');
+      return;
+    }
+    if (trimmedReason.length < 3 || trimmedReason.length > 500) {
+      setFlagFormError('Use a reason between 3 and 500 characters.');
+      return;
+    }
+
+    try {
+      setFlagSubmitting(true);
+      const res = await flagAdminUser(flagTarget._id, trimmedReason);
+      onToast?.(res.data.message || 'User flagged for review.', 'success');
+      setFlagTarget(null);
+      setFlagReason('');
+      setFlagFormError('');
+      await Promise.allSettled([fetchUsers(), fetchFlaggedUsers()]);
+      if (selectedDetail?.user?._id === flagTarget._id) {
+        handleOpenDetail(flagTarget._id);
+      }
+    } catch (err) {
+      setFlagFormError(err.response?.data?.message || 'Unable to flag this user.');
+    } finally {
+      setFlagSubmitting(false);
+    }
+  };
+
   const executeConfirmedAction = async () => {
     if (!confirmAction) return;
     try {
@@ -100,8 +180,11 @@ function AdminUsers({ onToast }) {
       } else if (confirmAction.type === 'role') {
         const res = await updateAdminUserRole(confirmAction.user._id, confirmAction.nextRole);
         onToast?.(res.data.message || 'User role updated.', 'success');
+      } else if (confirmAction.type === 'resolve-flag') {
+        const res = await resolveAdminUserFlag(confirmAction.user._id);
+        onToast?.(res.data.message || 'User flag resolved.', 'success');
       }
-      fetchUsers();
+      await Promise.allSettled([fetchUsers(), fetchFlaggedUsers()]);
       if (selectedDetail?.user?._id === confirmAction.user._id) {
         handleOpenDetail(confirmAction.user._id);
       }
@@ -118,8 +201,140 @@ function AdminUsers({ onToast }) {
     return name.slice(0, 2).toUpperCase();
   };
 
+  const renderFlaggedUsers = () => (
+    <>
+      {flaggedError && (
+        <div className="admin-error-banner">
+          <span>{flaggedError}</span>
+          <button type="button" className="admin-icon-btn" onClick={fetchFlaggedUsers}>
+            <RotateCw size={14} /> Retry
+          </button>
+        </div>
+      )}
+
+      <div className="admin-toolbar">
+        <div className="admin-toolbar-group">
+          <div className="admin-search-box">
+            <Search size={16} />
+            <input
+              type="text"
+              className="admin-search-input"
+              placeholder="Search flagged users…"
+              value={flaggedSearch}
+              onChange={(e) => {
+                setFlaggedSearch(e.target.value);
+                setFlaggedPage(1);
+              }}
+            />
+          </div>
+        </div>
+        <button type="button" className="admin-icon-btn" onClick={fetchFlaggedUsers} disabled={flaggedLoading}>
+          <RotateCw size={14} />
+          <span>Refresh</span>
+        </button>
+      </div>
+
+      <div className="admin-panel" style={{ padding: '18px 20px' }}>
+        {flaggedLoading ? (
+          <LoadingSpinner fullPage={false} size="md" />
+        ) : flaggedUsers.length === 0 ? (
+          <div className="admin-empty-box">
+            <Flag size={32} />
+            <h4>No flagged users found</h4>
+            <p>Flagged accounts will appear here for administrator review.</p>
+          </div>
+        ) : (
+          <>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Reason</th>
+                    <th>Flagged</th>
+                    <th>Flagged By</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {flaggedUsers.map((flaggedUser) => (
+                    <tr key={flaggedUser._id}>
+                      <td>
+                        <div className="admin-user-cell">
+                          <div className="admin-avatar-xs">{getInitials(flaggedUser.name)}</div>
+                          <div>
+                            <span className="admin-cell-primary">{flaggedUser.name}</span>
+                            <span className="admin-cell-secondary">{flaggedUser.email}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>{flaggedUser.flagReason || 'No reason provided'}</td>
+                      <td>{formatDate(flaggedUser.flaggedAt)}</td>
+                      <td>
+                        <span className="admin-cell-primary">
+                          {flaggedUser.flaggedBy?.name || 'Administrator'}
+                        </span>
+                        <span className="admin-cell-secondary">
+                          {flaggedUser.flaggedBy?.email || '—'}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="admin-row-actions">
+                          <button
+                            type="button"
+                            className="admin-icon-btn"
+                            onClick={() => handleOpenDetail(flaggedUser._id)}
+                          >
+                            <Eye size={14} />
+                            <span>Details</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-icon-btn success"
+                            onClick={() => setConfirmAction({ type: 'resolve-flag', user: flaggedUser })}
+                          >
+                            <Shield size={14} />
+                            <span>Resolve</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <AdminPagination pagination={flaggedPagination} onPageChange={setFlaggedPage} />
+          </>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <div>
+      <div className="admin-toolbar" style={{ marginBottom: 12 }}>
+        <div className="admin-toolbar-group">
+          <button
+            type="button"
+            className="admin-icon-btn"
+            aria-pressed={userView === 'all'}
+            onClick={() => setUserView('all')}
+          >
+            <Users2 size={14} /> All users
+          </button>
+          <button
+            type="button"
+            className="admin-icon-btn"
+            aria-pressed={userView === 'flagged'}
+            onClick={() => setUserView('flagged')}
+          >
+            <Flag size={14} /> Flagged users
+          </button>
+        </div>
+      </div>
+
+      {userView === 'flagged' ? renderFlaggedUsers() : (
+        <>
       {error && (
         <div className="admin-error-banner">
           <span>{error}</span>
@@ -289,6 +504,17 @@ function AdminUsers({ onToast }) {
                             <button
                               type="button"
                               className="admin-icon-btn"
+                              disabled={u.isFlagged}
+                              title={u.isFlagged ? 'User already has an active flag' : 'Flag user for review'}
+                              onClick={() => openFlagForm(u)}
+                            >
+                              <Flag size={14} />
+                              <span>{u.isFlagged ? 'Flagged' : 'Flag'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="admin-icon-btn"
                               disabled={isSelf}
                               title={isSelf ? 'Cannot change your own role' : 'Toggle role'}
                               onClick={() =>
@@ -424,26 +650,81 @@ function AdminUsers({ onToast }) {
             ? confirmAction.nextActive
               ? 'Activate User Account?'
               : 'Deactivate User Account?'
-            : 'Change User Role?'
+            : confirmAction?.type === 'role'
+              ? 'Change User Role?'
+              : 'Resolve User Flag?'
         }
         message={
           confirmAction?.type === 'status'
             ? confirmAction.nextActive
               ? `Restore login and API access for ${confirmAction?.user?.name} (${confirmAction?.user?.email})?`
               : `Deactivating ${confirmAction?.user?.name} will immediately block them from logging in or using existing sessions.`
-            : `Change ${confirmAction?.user?.name}'s role to ${confirmAction?.nextRole?.toUpperCase()}?`
+            : confirmAction?.type === 'role'
+              ? `Change ${confirmAction?.user?.name}'s role to ${confirmAction?.nextRole?.toUpperCase()}?`
+              : `Resolve the active moderation flag for ${confirmAction?.user?.name}?`
         }
         confirmText={
           confirmAction?.type === 'status'
             ? confirmAction.nextActive
               ? 'Activate Account'
               : 'Deactivate Account'
-            : 'Update Role'
+            : confirmAction?.type === 'role' ? 'Update Role' : 'Resolve Flag'
         }
         isDanger={confirmAction?.type === 'status' && !confirmAction.nextActive}
         onConfirm={executeConfirmedAction}
         onCancel={() => setConfirmAction(null)}
       />
+        </>
+      )}
+
+      {flagTarget && (
+        <div className="admin-detail-backdrop" onClick={() => !flagSubmitting && setFlagTarget(null)}>
+          <div className="admin-detail-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <div className="admin-detail-header">
+              <div>
+                <h3>Flag User for Review</h3>
+                <p className="admin-panel-subtitle">{flagTarget.name} · {flagTarget.email}</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setFlagTarget(null)}
+                disabled={flagSubmitting}
+                aria-label="Close flag form"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="admin-detail-body">
+              <label htmlFor="flag-reason" className="admin-detail-kv">
+                <span>Reason</span>
+                <textarea
+                  id="flag-reason"
+                  className="admin-search-input"
+                  rows="4"
+                  maxLength="500"
+                  value={flagReason}
+                  onChange={(e) => {
+                    setFlagReason(e.target.value);
+                    setFlagFormError('');
+                  }}
+                  placeholder="Describe the suspicious activity or moderation concern"
+                  disabled={flagSubmitting}
+                />
+              </label>
+              {flagFormError && <div className="admin-error-banner" role="alert">{flagFormError}</div>}
+              <div className="modal-actions">
+                <button type="button" className="btn-secondary" onClick={() => setFlagTarget(null)} disabled={flagSubmitting}>
+                  Cancel
+                </button>
+                <button type="button" className="btn-primary" onClick={submitFlag} disabled={flagSubmitting}>
+                  {flagSubmitting ? 'Submitting…' : 'Flag User'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

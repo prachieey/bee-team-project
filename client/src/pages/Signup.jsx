@@ -1,8 +1,9 @@
 // src/pages/Signup.jsx
 // User Registration Page with password verification and inline validation
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { resendVerification } from '../services/authService';
 import { User, Mail, Lock, Eye, EyeOff, Wallet, ArrowRight, AlertCircle } from 'lucide-react';
 import './Auth.css';
 
@@ -14,9 +15,11 @@ function Signup({ onToast }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [resendMessage, setResendMessage] = useState('');
+  const [resending, setResending] = useState(false);
 
   const { signup } = useAuth();
-  const navigate = useNavigate();
 
   const validate = () => {
     setError('');
@@ -53,10 +56,13 @@ function Signup({ onToast }) {
     if (!validate()) return;
 
     setLoading(true);
+    setError('');
     try {
-      await signup(name.trim(), email.trim(), password, confirmPassword);
-      onToast?.('Account created successfully! Welcome to SettleUp.', 'success');
-      navigate('/', { replace: true });
+      const responseData = await signup(name.trim(), email.trim(), password, confirmPassword);
+      const createdEmail = responseData.user?.email || email.trim();
+      setPendingEmail(createdEmail);
+      setResendMessage('');
+      onToast?.('Account created. Please verify your email before logging in.', 'success');
     } catch (err) {
       const msg = err.response?.data?.message || 'Signup failed. Please try again.';
       setError(msg);
@@ -64,6 +70,65 @@ function Signup({ onToast }) {
       setLoading(false);
     }
   };
+
+  const handleResend = async () => {
+    if (!pendingEmail || resending) return;
+
+    setResending(true);
+    setResendMessage('');
+    try {
+      const res = await resendVerification(pendingEmail);
+      setResendMessage(res.data?.message || 'If an account matches this email, a verification message will be sent.');
+    } catch (err) {
+      setResendMessage(err.response?.data?.message || 'If an account matches this email, a verification message will be sent.');
+    } finally {
+      setResending(false);
+    }
+  };
+
+  if (pendingEmail) {
+    return (
+      <div className="auth-page">
+        <div className="auth-card">
+          <div className="auth-header-center">
+            <div className="auth-brand-badge">
+              <Wallet size={16} />
+              <span>SettleUp Finance</span>
+            </div>
+            <h1 className="auth-title">Verify your email</h1>
+            <p className="auth-subtitle">
+              Your account was created. Verify your email before logging in.
+            </p>
+          </div>
+
+          <div className="form-alert" role="status">
+            <Mail size={16} />
+            <span>Verification instructions are associated with {pendingEmail}.</span>
+          </div>
+
+          {resendMessage && (
+            <div className="form-alert" role="status">
+              <Mail size={16} />
+              <span>{resendMessage}</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="btn-primary auth-submit-btn"
+            onClick={handleResend}
+            disabled={resending}
+          >
+            {resending ? 'Sending…' : 'Resend verification email'}
+          </button>
+
+          <p className="auth-footer">
+            <Link to="/login" className="auth-link">Back to login</Link>
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="auth-page">

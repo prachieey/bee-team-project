@@ -21,6 +21,15 @@ export const updateAdminUserStatus = (id, isActive) =>
 export const updateAdminUserRole = (id, role) =>
   api.patch(`/admin/users/${id}/role`, { role });
 
+export const getFlaggedAdminUsers = (params = {}) =>
+  api.get('/admin/users/flagged', { params });
+
+export const flagAdminUser = (id, reason) =>
+  api.patch(`/admin/users/${id}/flag`, { reason });
+
+export const resolveAdminUserFlag = (id) =>
+  api.patch(`/admin/users/${id}/flag/resolve`);
+
 // Group Management
 export const getAdminGroups = (params = {}) =>
   api.get('/admin/groups', { params });

@@ -13,6 +13,7 @@ import Toast from './components/Toast';
 
 import Login from './pages/Login';
 import Signup from './pages/Signup';
+import VerifyEmail from './pages/VerifyEmail';
 import Dashboard from './pages/Dashboard';
 import Transactions from './pages/Transactions';
 import Groups from './pages/Groups';
@@ -79,6 +80,7 @@ function AppContent() {
             path="/signup"
             element={user ? <Navigate to="/" replace /> : <Signup onToast={showToast} />}
           />
+          <Route path="/verify-email" element={<VerifyEmail />} />
 
           {/* Protected User Routes */}
           <Route

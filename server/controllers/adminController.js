@@ -8,6 +8,8 @@ const Group = require('../models/Group');
 const GroupExpense = require('../models/GroupExpense');
 const GroupPayment = require('../models/GroupPayment');
 const Transaction = require('../models/Transaction');
+const AdminAuditLog = require('../models/AdminAuditLog');
+const AdminSecurityState = require('../models/AdminSecurityState');
 const { calculateNetBalances, computeSettlement } = require('../utils/settlementEngine');
 
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -23,6 +25,73 @@ const parsePagination = (query) => {
 };
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
+const ADMIN_SECURITY_STATE_ID = 'admin-security-state';
+
+const createAdminError = (message, statusCode) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
+const withAdminTransaction = async (work) => {
+  const session = await mongoose.startSession();
+  try {
+    let result;
+    await session.withTransaction(async () => {
+      result = await work(session);
+    });
+    return result;
+  } finally {
+    await session.endSession();
+  }
+};
+
+// Every last-admin-sensitive transaction writes this provisioned singleton
+// document. Provision it before enabling admin operations; runtime requests
+// fail safely instead of attempting an upsert inside the transaction.
+const acquireAdminCoordination = async (session) => {
+  const state = await AdminSecurityState.findById(ADMIN_SECURITY_STATE_ID)
+    .select('_id sequence')
+    .session(session)
+    .lean();
+
+  if (!state || state._id !== ADMIN_SECURITY_STATE_ID) {
+    throw createAdminError(
+      'Admin security coordination is not provisioned. Run the provisioning script before enabling admin operations.',
+      503
+    );
+  }
+
+  const updateResult = await AdminSecurityState.updateOne(
+    { _id: ADMIN_SECURITY_STATE_ID },
+    { $inc: { sequence: 1 }, $set: { lastAcquiredAt: new Date() } },
+    { session }
+  );
+
+  if (updateResult.matchedCount !== 1) {
+    throw createAdminError(
+      'Admin security coordination became unavailable. Admin operation aborted.',
+      503
+    );
+  }
+};
+
+const ensureLastActiveAdminIsProtected = async (target, nextIsActive, session) => {
+  const isActiveAdmin = target.role === 'admin' && target.isActive !== false;
+  if (!isActiveAdmin || nextIsActive) return;
+
+  const activeAdminCount = await User.countDocuments({
+    role: 'admin',
+    isActive: { $ne: false },
+  }).session(session);
+
+  if (activeAdminCount <= 1) {
+    throw createAdminError(
+      'The last active administrator cannot be deactivated or demoted.',
+      400
+    );
+  }
+};
 
 /**
  * Helper: compute pending settlements across groups using existing settlementEngine.js
@@ -824,17 +893,39 @@ const updateUserStatus = async (req, res, next) => {
       });
     }
 
-    const updated = await User.findByIdAndUpdate(
-      id,
-      { isActive: req.body.isActive },
-      { new: true, runValidators: true }
-    )
-      .select('-passwordHash')
-      .lean();
+    const updated = await withAdminTransaction(async (session) => {
+      if (req.body.isActive === false) {
+        await acquireAdminCoordination(session);
+      }
 
-    if (!updated) {
-      return res.status(404).json({ success: false, message: 'User not found.' });
-    }
+      const target = await User.findById(id).session(session);
+      if (!target) throw createAdminError('User not found.', 404);
+
+      if (target.isActive === req.body.isActive) return target;
+
+      await ensureLastActiveAdminIsProtected(target, req.body.isActive, session);
+
+      const changed = await User.findOneAndUpdate(
+        { _id: id, isActive: target.isActive },
+        { $set: { isActive: req.body.isActive } },
+        { new: true, runValidators: true, session }
+      );
+
+      if (!changed) {
+        throw createAdminError('The account changed before this action completed.', 409);
+      }
+
+      await AdminAuditLog.create([{
+        actorAdminId: req.user._id,
+        targetUserId: changed._id,
+        targetType: 'user',
+        action: changed.isActive ? 'account_reactivated' : 'account_deactivated',
+        previousState: { role: target.role || 'user', isActive: target.isActive !== false },
+        newState: { role: changed.role || 'user', isActive: changed.isActive !== false },
+      }], { session });
+
+      return changed;
+    });
 
     res.json({
       success: true,
@@ -873,17 +964,41 @@ const updateUserRole = async (req, res, next) => {
       });
     }
 
-    const updated = await User.findByIdAndUpdate(
-      id,
-      { role },
-      { new: true, runValidators: true }
-    )
-      .select('-passwordHash')
-      .lean();
+    const updated = await withAdminTransaction(async (session) => {
+      if (role !== 'admin') {
+        await acquireAdminCoordination(session);
+      }
 
-    if (!updated) {
-      return res.status(404).json({ success: false, message: 'User not found.' });
-    }
+      const target = await User.findById(id).session(session);
+      if (!target) throw createAdminError('User not found.', 404);
+
+      if (target.role === role) return target;
+
+      if (target.role === 'admin' && role !== 'admin') {
+        await ensureLastActiveAdminIsProtected(target, false, session);
+      }
+
+      const changed = await User.findOneAndUpdate(
+        { _id: id, role: target.role },
+        { $set: { role } },
+        { new: true, runValidators: true, session }
+      );
+
+      if (!changed) {
+        throw createAdminError('The account changed before this action completed.', 409);
+      }
+
+      await AdminAuditLog.create([{
+        actorAdminId: req.user._id,
+        targetUserId: changed._id,
+        targetType: 'user',
+        action: 'user_role_changed',
+        previousState: { role: target.role || 'user', isActive: target.isActive !== false },
+        newState: { role: changed.role || 'user', isActive: changed.isActive !== false },
+      }], { session });
+
+      return changed;
+    });
 
     res.json({
       success: true,
@@ -903,6 +1018,223 @@ const updateUserRole = async (req, res, next) => {
 };
 
 // ── GET /api/admin/groups ────────────────────────────────────────────────────
+// PATCH /api/admin/users/:id/flag
+const flagUser = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const reason = req.body?.reason;
+
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID.' });
+    }
+    if (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: 'A flag reason between 3 and 500 characters is required.',
+      });
+    }
+
+    const flagged = await withAdminTransaction(async (session) => {
+      const target = await User.findById(id).session(session);
+      if (!target) throw createAdminError('User not found.', 404);
+      if (target.isFlagged) throw createAdminError('User already has an active flag.', 409);
+
+      const flaggedAt = new Date();
+      const previousModerationState = {
+        isFlagged: target.isFlagged === true,
+        flagReason: target.flagReason || null,
+        flaggedAt: target.flaggedAt || null,
+        flaggedBy: target.flaggedBy || null,
+        flagResolvedAt: target.flagResolvedAt || null,
+        flagResolvedBy: target.flagResolvedBy || null,
+      };
+      const newModerationState = {
+        isFlagged: true,
+        flagReason: reason.trim(),
+        flaggedAt,
+        flaggedBy: req.user._id,
+        flagResolvedAt: null,
+        flagResolvedBy: null,
+      };
+
+      const changed = await User.findOneAndUpdate(
+        { _id: id, isFlagged: { $ne: true } },
+        {
+          $set: {
+            isFlagged: true,
+            flagReason: reason.trim(),
+            flaggedAt,
+            flaggedBy: req.user._id,
+          },
+          $unset: { flagResolvedAt: 1, flagResolvedBy: 1 },
+        },
+        { new: true, runValidators: true, session }
+      );
+
+      if (!changed) {
+        throw createAdminError('The user flag changed before this action completed.', 409);
+      }
+
+      await AdminAuditLog.create([{
+        actorAdminId: req.user._id,
+        targetUserId: changed._id,
+        targetType: 'user',
+        action: 'user_flagged',
+        previousState: previousModerationState,
+        newState: newModerationState,
+        reason: reason.trim(),
+      }], { session });
+
+      return changed;
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'User flagged for administrator review.',
+      data: {
+        _id: flagged._id,
+        name: flagged.name,
+        email: flagged.email,
+        isFlagged: flagged.isFlagged,
+        flagReason: flagged.flagReason,
+        flaggedAt: flagged.flaggedAt,
+        flaggedBy: req.user._id,
+        isActive: flagged.isActive !== false,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /api/admin/users/flagged
+const getFlaggedUsers = async (req, res, next) => {
+  try {
+    const { search = '' } = req.query;
+    const { page, limit, skip } = parsePagination(req.query);
+    const filter = { isFlagged: true };
+
+    if (typeof search === 'string' && search.trim()) {
+      const regex = new RegExp(escapeRegex(search.trim()), 'i');
+      filter.$or = [{ name: regex }, { email: regex }];
+    }
+
+    const [total, users] = await Promise.all([
+      User.countDocuments(filter),
+      User.find(filter)
+        .select('name email role isActive isFlagged flagReason flaggedAt flaggedBy createdAt')
+        .populate('flaggedBy', 'name email role')
+        .sort({ flaggedAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+    ]);
+
+    return res.json({
+      success: true,
+      data: users.map((user) => ({
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role || 'user',
+        isActive: user.isActive !== false,
+        isFlagged: user.isFlagged === true,
+        flagReason: user.flagReason,
+        flaggedAt: user.flaggedAt,
+        flaggedBy: user.flaggedBy,
+        createdAt: user.createdAt,
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PATCH /api/admin/users/:id/flag/resolve
+const resolveUserFlag = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID.' });
+    }
+
+    const resolved = await withAdminTransaction(async (session) => {
+      const target = await User.findById(id).session(session);
+      if (!target) throw createAdminError('User not found.', 404);
+      if (!target.isFlagged) throw createAdminError('User does not have an active flag.', 409);
+
+      const resolvedAt = new Date();
+      const previousModerationState = {
+        isFlagged: true,
+        flagReason: target.flagReason || null,
+        flaggedAt: target.flaggedAt || null,
+        flaggedBy: target.flaggedBy || null,
+        flagResolvedAt: target.flagResolvedAt || null,
+        flagResolvedBy: target.flagResolvedBy || null,
+      };
+      const newModerationState = {
+        isFlagged: false,
+        flagReason: target.flagReason || null,
+        flaggedAt: target.flaggedAt || null,
+        flaggedBy: target.flaggedBy || null,
+        flagResolvedAt: resolvedAt,
+        flagResolvedBy: req.user._id,
+      };
+      const changed = await User.findOneAndUpdate(
+        { _id: id, isFlagged: true },
+        {
+          $set: {
+            isFlagged: false,
+            flagResolvedAt: resolvedAt,
+            flagResolvedBy: req.user._id,
+          },
+        },
+        { new: true, runValidators: true, session }
+      );
+
+      if (!changed) {
+        throw createAdminError('The user flag changed before this action completed.', 409);
+      }
+
+      await AdminAuditLog.create([{
+        actorAdminId: req.user._id,
+        targetUserId: changed._id,
+        targetType: 'user',
+        action: 'flag_resolved',
+        previousState: previousModerationState,
+        newState: newModerationState,
+      }], { session });
+
+      return changed;
+    });
+
+    return res.json({
+      success: true,
+      message: 'User flag resolved.',
+      data: {
+        _id: resolved._id,
+        name: resolved.name,
+        email: resolved.email,
+        isFlagged: false,
+        flagReason: resolved.flagReason,
+        flaggedAt: resolved.flaggedAt,
+        flaggedBy: resolved.flaggedBy,
+        flagResolvedAt: resolved.flagResolvedAt,
+        flagResolvedBy: req.user._id,
+        isActive: resolved.isActive !== false,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const getGroups = async (req, res, next) => {
   try {
     const { search = '', status = 'all', sortBy = 'createdAt', sortOrder = 'desc' } = req.query;
@@ -1090,16 +1422,37 @@ const deleteGroupAdmin = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Invalid group ID.' });
     }
 
-    const group = await Group.findById(id);
-    if (!group) {
-      return res.status(404).json({ success: false, message: 'Group not found.' });
-    }
+    const group = await withAdminTransaction(async (session) => {
+      const target = await Group.findById(id).session(session);
+      if (!target) throw createAdminError('Group not found.', 404);
 
-    await Promise.all([
-      GroupExpense.deleteMany({ groupId: group._id }),
-      GroupPayment.deleteMany({ groupId: group._id }),
-    ]);
-    await group.deleteOne();
+      const previousState = {
+        _id: target._id,
+        name: target.name,
+        createdBy: target.createdBy,
+        memberCount: Array.isArray(target.members) ? target.members.length : 0,
+        createdAt: target.createdAt,
+      };
+
+      await GroupExpense.deleteMany({ groupId: target._id }).session(session);
+      await GroupPayment.deleteMany({ groupId: target._id }).session(session);
+
+      const deletion = await Group.deleteOne({ _id: target._id }, { session });
+      if (deletion.deletedCount !== 1) {
+        throw createAdminError('The group changed before deletion completed.', 409);
+      }
+
+      await AdminAuditLog.create([{
+        actorAdminId: req.user._id,
+        targetGroupId: target._id,
+        targetType: 'group',
+        action: 'group_deleted',
+        previousState,
+        newState: { deleted: true },
+      }], { session });
+
+      return target;
+    });
 
     res.json({
       success: true,
@@ -1577,6 +1930,9 @@ module.exports = {
   getUserById,
   updateUserStatus,
   updateUserRole,
+  flagUser,
+  getFlaggedUsers,
+  resolveUserFlag,
   getGroups,
   getGroupById,
   deleteGroupAdmin,

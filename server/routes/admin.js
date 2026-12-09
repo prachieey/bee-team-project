@@ -10,6 +10,9 @@ const {
   getUserById,
   updateUserStatus,
   updateUserRole,
+  flagUser,
+  getFlaggedUsers,
+  resolveUserFlag,
   getGroups,
   getGroupById,
   deleteGroupAdmin,
@@ -28,9 +31,12 @@ router.get('/activity', getActivity);
 
 // User Management
 router.get('/users', getUsers);
+router.get('/users/flagged', getFlaggedUsers);
 router.get('/users/:id', getUserById);
 router.patch('/users/:id/status', updateUserStatus);
 router.patch('/users/:id/role', updateUserRole);
+router.patch('/users/:id/flag', flagUser);
+router.patch('/users/:id/flag/resolve', resolveUserFlag);
 
 // Group Management
 router.get('/groups', getGroups);

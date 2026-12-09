@@ -41,11 +41,88 @@ const UserSchema = new mongoose.Schema(
       default: 0,
       min: [0, 'Opening balance cannot be negative'],
     },
+
+    // Email verification state. Raw verification tokens are never stored.
+    emailVerifiedAt: {
+      type: Date,
+      default: null,
+    },
+    emailVerificationTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    emailVerificationExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    emailVerificationSentAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+
+    // Account-level abuse signals used for temporary protection and review.
+    failedLoginAttempts: {
+      type: Number,
+      default: 0,
+      min: 0,
+      select: false,
+    },
+    lastFailedLoginAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    loginLockedUntil: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    isFlagged: {
+      type: Boolean,
+      default: false,
+    },
+    flagReason: {
+      type: String,
+      default: null,
+      maxlength: [500, 'Flag reason cannot exceed 500 characters'],
+    },
+    flaggedAt: {
+      type: Date,
+      default: null,
+    },
+    flaggedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    flagResolvedAt: {
+      type: Date,
+      default: null,
+    },
+    flagResolvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
   },
   {
     timestamps: true,             // Adds createdAt and updatedAt automatically
   }
 );
+
+// Verification lookups and administrative flagged-user queries should remain indexed.
+UserSchema.index(
+  { emailVerificationTokenHash: 1 },
+  {
+    partialFilterExpression: {
+      emailVerificationTokenHash: { $type: 'string' },
+    },
+  }
+);
+UserSchema.index({ isFlagged: 1, flaggedAt: -1 });
 
 // Instance method: compare entered password with stored hash
 // bcryptjs – Lecture 46
@@ -57,6 +134,17 @@ UserSchema.methods.matchPassword = async function (enteredPassword) {
 UserSchema.set('toJSON', {
   transform: (_doc, ret) => {
     delete ret.passwordHash;
+    delete ret.emailVerificationTokenHash;
+    delete ret.emailVerificationExpiresAt;
+    delete ret.emailVerificationSentAt;
+    delete ret.failedLoginAttempts;
+    delete ret.lastFailedLoginAt;
+    delete ret.loginLockedUntil;
+    delete ret.flagReason;
+    delete ret.flaggedAt;
+    delete ret.flaggedBy;
+    delete ret.flagResolvedAt;
+    delete ret.flagResolvedBy;
     delete ret.__v;
     return ret;
   },

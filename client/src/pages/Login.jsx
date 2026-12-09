@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { resendVerification } from '../services/authService';
 import {
   Mail,
   Lock,
@@ -27,6 +28,9 @@ function Login({ onToast }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showVerificationResend, setShowVerificationResend] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
+  const [resending, setResending] = useState(false);
 
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -37,6 +41,8 @@ function Login({ onToast }) {
     if (nextMode === loginMode) return;
     setLoginMode(nextMode);
     setError('');
+    setShowVerificationResend(false);
+    setResendMessage('');
   };
 
   const validate = () => {
@@ -63,6 +69,8 @@ function Login({ onToast }) {
 
     setLoading(true);
     setError('');
+    setShowVerificationResend(false);
+    setResendMessage('');
     try {
       const userData = await login(email.trim(), password, loginMode);
 
@@ -78,13 +86,40 @@ function Login({ onToast }) {
 
       return userData;
     } catch (err) {
+      const responseMessage = err.response?.data?.message;
+      const isUnverifiedEmailError =
+        err.response?.status === 403 &&
+        responseMessage === 'Please verify your email address before logging in.';
       const msg =
-        err.response?.data?.message ||
+        responseMessage ||
         err.message ||
         'Login failed. Please check your credentials.';
       setError(msg);
+      setShowVerificationResend(isUnverifiedEmailError);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail || resending) return;
+
+    setResending(true);
+    setResendMessage('');
+
+    try {
+      const res = await resendVerification(normalizedEmail);
+      setResendMessage(
+        res.data?.message ||
+          'If an account requires verification, a verification email will be sent.'
+      );
+    } catch {
+      setResendMessage(
+        'Unable to request a verification email right now. Please try again later.'
+      );
+    } finally {
+      setResending(false);
     }
   };
 
@@ -135,6 +170,36 @@ function Login({ onToast }) {
           <div className="form-alert error" role="alert">
             <AlertCircle size={16} />
             <span>{error}</span>
+          </div>
+        )}
+
+        {showVerificationResend && (
+          <div className="form-alert" role="status">
+            <Mail size={16} />
+            <div>
+              <p style={{ margin: 0 }}>Verify your email before trying to log in.</p>
+              <button
+                type="button"
+                className="auth-link"
+                onClick={handleResendVerification}
+                disabled={resending}
+                style={{
+                  border: 0,
+                  background: 'none',
+                  padding: 0,
+                  cursor: resending ? 'wait' : 'pointer',
+                }}
+              >
+                {resending ? 'Sending…' : 'Resend verification email'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {resendMessage && (
+          <div className="form-alert" role="status">
+            <Mail size={16} />
+            <span>{resendMessage}</span>
           </div>
         )}
 
