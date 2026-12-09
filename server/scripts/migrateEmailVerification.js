@@ -32,11 +32,20 @@ const migrateEmailVerification = async () => {
         ...legacyFilter,
         createdAt: { $type: 'date' },
       },
-      [{ $set: { emailVerifiedAt: '$createdAt' } }]
+      [{ $set: { isVerified: true, emailVerifiedAt: '$createdAt' } }]
+    );
+
+    const syncVerifiedResult = await User.updateMany(
+      {
+        emailVerifiedAt: { $type: 'date' },
+        isVerified: { $ne: true },
+      },
+      { $set: { isVerified: true } }
     );
 
     console.log(
       `Email verification migration complete. Users migrated: ${result.modifiedCount}. `
+      + `isVerified synced: ${syncVerifiedResult.modifiedCount}. `
       + `Users skipped (missing/null emailVerifiedAt without valid createdAt): ${skippedCount}.`
     );
   } catch (_err) {

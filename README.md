@@ -93,19 +93,51 @@ cd ../client && npm install     # in client
 
 ### 3. Environment Configuration
 
-Create a `.env` file in the `server` directory (you can copy `.env.example`):
+Create a `.env` file in the `server` directory (you can copy `server/.env.example`):
 
 ```bash
 # In server/.env
 PORT=5000
-MONGO_URI=mongodb://localhost:27017/settleup
-# Or your MongoDB Atlas connection string:
-# MONGO_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/settleup?retryWrites=true&w=majority
-JWT_SECRET=settleup_super_secret_jwt_key_2026
+MONGO_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/settleup?retryWrites=true&w=majority
+JWT_SECRET=settleup_super_secret_jwt_key_change_this_in_production
 JWT_EXPIRES_IN=7d
 NODE_ENV=development
+FRONTEND_URL=http://localhost:5173
 CLIENT_ORIGIN=http://localhost:5173
+
+# Gmail SMTP (requires 2-Step Verification + Google App Password)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=<your-project-gmail@gmail.com>
+SMTP_PASS=<your-16-character-google-app-password>
+EMAIL_FROM=SettleUp <your-project-gmail@gmail.com>
 ```
+
+#### Production Deployment (Render Backend + Vercel/Render Frontend)
+
+Configure these environment variables in your **Render Backend Service**:
+
+| Variable | Example / Description |
+| :--- | :--- |
+| `NODE_ENV` | `production` |
+| `MONGO_URI` | Your MongoDB Atlas connection string |
+| `JWT_SECRET` | Strong random secret |
+| `JWT_EXPIRES_IN` | `7d` |
+| `FRONTEND_URL` | Deployed HTTPS frontend URL (e.g. `https://settleup.vercel.app`) |
+| `CLIENT_ORIGIN` | Comma-separated allowed CORS origins (e.g. `https://settleup.vercel.app`) |
+| `SMTP_HOST` | `smtp.gmail.com` |
+| `SMTP_PORT` | `587` (STARTTLS) |
+| `SMTP_SECURE` | `false` (for port `587` STARTTLS) |
+| `SMTP_USER` | Your project Gmail address (`your-project-gmail@gmail.com`) |
+| `SMTP_PASS` | Your 16-character Google App Password (without spaces or with App Password as generated) |
+| `EMAIL_FROM` | `SettleUp <your-project-gmail@gmail.com>` |
+
+Configure in your **Frontend (Vercel / Render Static Site)**:
+
+- `VITE_API_URL=https://your-render-backend.onrender.com/api`
+
+> **Existing users migration**: Run `node server/scripts/migrateEmailVerification.js` once against production MongoDB so pre-existing users are marked verified (`isVerified: true` / `emailVerifiedAt`).
 
 ### 4. Running the Application
 

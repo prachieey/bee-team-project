@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useState, useEffect } from 'react';
 import { getMe, login as loginApi, signup as signupApi, logout as logoutApi } from '../services/authService';
-import { setStoredToken } from '../services/api';
+import { getStoredToken, setStoredToken } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -13,9 +13,19 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [loginMode, setLoginMode] = useState('user');
 
-  // On mount: verify if a valid session cookie exists
+  // On mount: verify if a valid session exists (skip noisy /auth/me probe on public auth pages when no token is stored)
   useEffect(() => {
     const checkSession = async () => {
+      const path = window.location.pathname;
+      const isPublicAuthPage =
+        path === '/login' || path === '/signup' || path.startsWith('/verify-email');
+
+      if (isPublicAuthPage && !getStoredToken()) {
+        setUser(null);
+        setLoading(false);
+        return;
+      }
+
       try {
         const res = await getMe();
         setUser(res.data.user || res.data.data);

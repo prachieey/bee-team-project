@@ -1,15 +1,24 @@
+// src/pages/VerifyEmail.jsx
+// Handles single-use email verification links (?token=...) and resend fallback
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, CheckCircle, LoaderCircle, Mail, Wallet } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle, LoaderCircle, Mail, Wallet } from 'lucide-react';
 import { resendVerification, verifyEmail } from '../services/authService';
 import './Auth.css';
 
-const GENERIC_RESEND_MESSAGE = 'If an account matches this email, a verification message will be sent.';
+const GENERIC_RESEND_MESSAGE = 'If an account requires verification, a verification email will be sent.';
 
 function VerifyEmail() {
+  const [initialToken] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('token');
+    return token ? token.trim() : '';
+  });
   const attemptedRef = useRef(false);
-  const [status, setStatus] = useState('loading');
-  const [message, setMessage] = useState('');
+  const [status, setStatus] = useState(() => (initialToken ? 'loading' : 'missing')); // 'loading' | 'success' | 'missing' | 'invalid' | 'error'
+  const [message, setMessage] = useState(() => (
+    initialToken ? '' : 'This verification link is missing its verification token.'
+  ));
   const [email, setEmail] = useState('');
   const [resendMessage, setResendMessage] = useState('');
   const [resending, setResending] = useState(false);
@@ -18,30 +27,34 @@ function VerifyEmail() {
     if (attemptedRef.current) return;
     attemptedRef.current = true;
 
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
-    window.history.replaceState(window.history.state, document.title, `${window.location.pathname}${window.location.hash}`);
-
-    if (!token || !token.trim()) {
-      setStatus('missing');
-      setMessage('This verification link is missing its token.');
-      return;
+    if (window.location.search) {
+      window.history.replaceState(
+        window.history.state,
+        document.title,
+        `${window.location.pathname}${window.location.hash}`
+      );
     }
 
-    verifyEmail(token.trim())
+    if (!initialToken) return;
+
+    verifyEmail(initialToken)
       .then((res) => {
         setStatus('success');
-        setMessage(res.data?.message || 'Your email has been verified successfully.');
+        setMessage(res.data?.message || 'Email verified successfully. You can now log in.');
       })
       .catch((err) => {
         const code = err.response?.status;
         setStatus(code === 400 ? 'invalid' : 'error');
-        setMessage(
-          err.response?.data?.message ||
-            'We could not verify this email right now. Please try again or request a new link.'
-        );
+        if (!err.response) {
+          setMessage('Unable to reach the server right now. Please check your connection and try again.');
+        } else {
+          setMessage(
+            err.response?.data?.message ||
+              'We could not verify this email right now. Please request a new verification link.'
+          );
+        }
       });
-  }, []);
+  }, [initialToken]);
 
   const handleResend = async (event) => {
     event.preventDefault();
@@ -59,7 +72,7 @@ function VerifyEmail() {
     }
   };
 
-  const showResend = status === 'missing' || status === 'invalid' || status === 'error';
+  const showErrorState = status === 'missing' || status === 'invalid' || status === 'error';
 
   return (
     <div className="auth-page">
@@ -71,26 +84,38 @@ function VerifyEmail() {
           </div>
           <h1 className="auth-title">
             {status === 'loading' && 'Verifying your email'}
-            {status === 'success' && 'Email verified'}
-            {showResend && 'Verification link unavailable'}
+            {status === 'success' && 'Email verified!'}
+            {showErrorState && 'Verification failed'}
           </h1>
+          <p className="auth-subtitle">
+            {status === 'loading' && 'Please wait a moment while we confirm your link.'}
+            {status === 'success' && 'Your SettleUp account is active and ready to use.'}
+            {showErrorState && 'This link may be expired, invalid, or already used.'}
+          </p>
         </div>
 
         {status === 'loading' && (
           <div className="form-alert" role="status">
             <LoaderCircle size={16} className="spin" />
-            <span>Checking your verification link…</span>
+            <span>Verifying your email address…</span>
           </div>
         )}
 
         {status === 'success' && (
-          <div className="form-alert" role="status">
-            <CheckCircle size={16} />
-            <span>{message} You can now log in.</span>
-          </div>
+          <>
+            <div className="form-alert success" role="status">
+              <CheckCircle size={16} />
+              <span>{message}</span>
+            </div>
+
+            <Link to="/login" className="btn-primary auth-submit-btn auth-cta-link">
+              <span>Go to Login</span>
+              <ArrowRight size={16} />
+            </Link>
+          </>
         )}
 
-        {showResend && (
+        {showErrorState && (
           <>
             <div className="form-alert error" role="alert">
               <AlertCircle size={16} />
@@ -99,7 +124,7 @@ function VerifyEmail() {
 
             <form onSubmit={handleResend} noValidate>
               <div className="form-group" style={{ marginBottom: '1.25rem' }}>
-                <label htmlFor="verification-email">Email address</label>
+                <label htmlFor="verification-email">Request a new verification email</label>
                 <div className="input-with-icon">
                   <span className="input-prefix"><Mail size={16} /></span>
                   <input
@@ -114,24 +139,26 @@ function VerifyEmail() {
                 </div>
               </div>
 
-              <button type="submit" className="btn-primary auth-submit-btn" disabled={resending || !email.trim()}>
-                {resending ? 'Sending…' : 'Request a new link'}
+              <button
+                type="submit"
+                className="btn-primary auth-submit-btn"
+                disabled={resending || !email.trim()}
+              >
+                {resending ? 'Sending…' : 'Resend Verification Email'}
               </button>
             </form>
 
             {resendMessage && (
-              <div className="form-alert" role="status">
+              <div className="form-alert" role="status" style={{ marginTop: '1rem' }}>
                 <Mail size={16} />
                 <span>{resendMessage}</span>
               </div>
             )}
-          </>
-        )}
 
-        {status !== 'loading' && (
-          <p className="auth-footer">
-            <Link to="/login" className="auth-link">Back to login</Link>
-          </p>
+            <p className="auth-footer">
+              <Link to="/login" className="auth-link">Back to login</Link>
+            </p>
+          </>
         )}
       </div>
     </div>

@@ -43,6 +43,10 @@ const UserSchema = new mongoose.Schema(
     },
 
     // Email verification state. Raw verification tokens are never stored.
+    isVerified: {
+      type: Boolean,
+      default: false,
+    },
     emailVerifiedAt: {
       type: Date,
       default: null,

@@ -46,6 +46,15 @@ const protect = async (req, res, next) => {
       });
     }
 
+    const isEmailVerified = req.user.isVerified === true || Boolean(req.user.emailVerifiedAt);
+    if (!isEmailVerified) {
+      return res.status(403).json({
+        success: false,
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Please verify your email address before logging in.',
+      });
+    }
+
     next();
   } catch (err) {
     return res.status(401).json({

@@ -86,14 +86,17 @@ function Login({ onToast }) {
 
       return userData;
     } catch (err) {
-      const responseMessage = err.response?.data?.message;
+      const responseData = err.response?.data;
+      const responseMessage = responseData?.message;
       const isUnverifiedEmailError =
         err.response?.status === 403 &&
-        responseMessage === 'Please verify your email address before logging in.';
-      const msg =
-        responseMessage ||
-        err.message ||
-        'Login failed. Please check your credentials.';
+        (responseData?.code === 'EMAIL_NOT_VERIFIED' ||
+          responseMessage === 'Please verify your email address before logging in.');
+      const msg = isUnverifiedEmailError
+        ? 'Please verify your email address before logging in.'
+        : responseMessage ||
+          err.message ||
+          'Login failed. Please check your credentials.';
       setError(msg);
       setShowVerificationResend(isUnverifiedEmailError);
     } finally {
@@ -177,18 +180,13 @@ function Login({ onToast }) {
           <div className="form-alert" role="status">
             <Mail size={16} />
             <div>
-              <p style={{ margin: 0 }}>Verify your email before trying to log in.</p>
+              <p style={{ margin: 0 }}>Didn&rsquo;t receive your verification email or did your link expire?</p>
               <button
                 type="button"
-                className="auth-link"
+                className="auth-link auth-inline-btn"
                 onClick={handleResendVerification}
                 disabled={resending}
-                style={{
-                  border: 0,
-                  background: 'none',
-                  padding: 0,
-                  cursor: resending ? 'wait' : 'pointer',
-                }}
+                style={{ cursor: resending ? 'wait' : 'pointer' }}
               >
                 {resending ? 'Sending…' : 'Resend verification email'}
               </button>

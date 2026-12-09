@@ -12,13 +12,15 @@ const {
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 const {
+  signupIpLimiter,
   resendIpLimiter,
   resendEmailLimiter,
 } = require('../middleware/rateLimiters');
 
-router.post('/signup', signup);
+router.post('/signup', signupIpLimiter, signup);
 router.post('/login',  login);
 router.post('/logout', logout);
+router.get('/verify-email/:token', verifyEmail);
 router.post('/verify-email', verifyEmail);
 router.post('/resend-verification', resendIpLimiter, resendEmailLimiter, resendVerification);
 router.get('/me',      protect, getMe);

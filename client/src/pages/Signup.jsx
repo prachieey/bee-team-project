@@ -1,10 +1,10 @@
 // src/pages/Signup.jsx
-// User Registration Page with password verification and inline validation
+// User Registration Page with email verification flow and inline validation
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { resendVerification } from '../services/authService';
-import { User, Mail, Lock, Eye, EyeOff, Wallet, ArrowRight, AlertCircle } from 'lucide-react';
+import { User, Mail, Lock, Eye, EyeOff, Wallet, ArrowRight, AlertCircle, CheckCircle } from 'lucide-react';
 import './Auth.css';
 
 function Signup({ onToast }) {
@@ -14,6 +14,7 @@ function Signup({ onToast }) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [unverifiedExistingEmail, setUnverifiedExistingEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [pendingEmail, setPendingEmail] = useState('');
   const [resendMessage, setResendMessage] = useState('');
@@ -23,8 +24,9 @@ function Signup({ onToast }) {
 
   const validate = () => {
     setError('');
-    if (!name.trim()) {
-      setError('Full name is required.');
+    setUnverifiedExistingEmail('');
+    if (!name.trim() || name.trim().length < 2) {
+      setError('Full name must be at least 2 characters.');
       return false;
     }
     if (!email.trim()) {
@@ -32,7 +34,7 @@ function Signup({ onToast }) {
       return false;
     }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!emailRegex.test(email.trim())) {
       setError('Please enter a valid email address.');
       return false;
     }
@@ -53,34 +55,45 @@ function Signup({ onToast }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (loading || !validate()) return;
 
     setLoading(true);
     setError('');
+    setUnverifiedExistingEmail('');
+    setResendMessage('');
     try {
-      const responseData = await signup(name.trim(), email.trim(), password, confirmPassword);
-      const createdEmail = responseData.user?.email || email.trim();
+      const normalizedEmail = email.trim();
+      const responseData = await signup(name.trim(), normalizedEmail, password, confirmPassword);
+      const createdEmail = responseData.user?.email || normalizedEmail;
       setPendingEmail(createdEmail);
-      setResendMessage('');
-      onToast?.('Account created. Please verify your email before logging in.', 'success');
+      onToast?.('Verification email sent! Please check your inbox.', 'success');
     } catch (err) {
-      const msg = err.response?.data?.message || 'Signup failed. Please try again.';
+      const data = err.response?.data;
+      const msg = data?.message || 'Signup failed. Please try again.';
       setError(msg);
+      if (err.response?.status === 409 && data?.code === 'EMAIL_EXISTS_UNVERIFIED') {
+        setUnverifiedExistingEmail(email.trim());
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleResend = async () => {
-    if (!pendingEmail || resending) return;
+  const handleResend = async (targetEmail = pendingEmail) => {
+    const cleanEmail = (targetEmail || '').trim();
+    if (!cleanEmail || resending) return;
 
     setResending(true);
     setResendMessage('');
     try {
-      const res = await resendVerification(pendingEmail);
-      setResendMessage(res.data?.message || 'If an account matches this email, a verification message will be sent.');
+      const res = await resendVerification(cleanEmail);
+      const msg = res.data?.message || 'If an account requires verification, a verification email will be sent.';
+      setResendMessage(msg);
+      onToast?.('Verification email requested. Please check your inbox.', 'success');
     } catch (err) {
-      setResendMessage(err.response?.data?.message || 'If an account matches this email, a verification message will be sent.');
+      setResendMessage(
+        err.response?.data?.message || 'If an account requires verification, a verification email will be sent.'
+      );
     } finally {
       setResending(false);
     }
@@ -95,15 +108,20 @@ function Signup({ onToast }) {
               <Wallet size={16} />
               <span>SettleUp Finance</span>
             </div>
-            <h1 className="auth-title">Verify your email</h1>
+            <h1 className="auth-title">Check your email</h1>
             <p className="auth-subtitle">
-              Your account was created. Verify your email before logging in.
+              We&rsquo;ve sent a verification link to complete your SettleUp registration.
             </p>
           </div>
 
-          <div className="form-alert" role="status">
-            <Mail size={16} />
-            <span>Verification instructions are associated with {pendingEmail}.</span>
+          <div className="form-alert success" role="status">
+            <CheckCircle size={16} />
+            <div>
+              <strong>Verification email sent to {pendingEmail}</strong>
+              <div style={{ marginTop: '4px' }}>
+                Click the verification link in your email to activate your account before logging in.
+              </div>
+            </div>
           </div>
 
           {resendMessage && (
@@ -116,13 +134,18 @@ function Signup({ onToast }) {
           <button
             type="button"
             className="btn-primary auth-submit-btn"
-            onClick={handleResend}
+            onClick={() => handleResend(pendingEmail)}
             disabled={resending}
           >
-            {resending ? 'Sending…' : 'Resend verification email'}
+            {resending ? 'Sending verification email…' : 'Resend Verification Email'}
           </button>
 
+          <p className="auth-helper-note">
+            Didn&rsquo;t see it? Check your spam or promotions folder—the link expires in 24 hours.
+          </p>
+
           <p className="auth-footer">
+            Already verified?{' '}
             <Link to="/login" className="auth-link">Back to login</Link>
           </p>
         </div>
@@ -146,9 +169,30 @@ function Signup({ onToast }) {
         </div>
 
         {error && (
-          <div className="form-alert error">
+          <div className="form-alert error" role="alert">
             <AlertCircle size={16} />
-            <span>{error}</span>
+            <div>
+              <span>{error}</span>
+              {unverifiedExistingEmail && (
+                <div>
+                  <button
+                    type="button"
+                    className="auth-link auth-inline-btn"
+                    onClick={() => handleResend(unverifiedExistingEmail)}
+                    disabled={resending}
+                  >
+                    {resending ? 'Sending…' : 'Resend verification email'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {resendMessage && (
+          <div className="form-alert" role="status">
+            <Mail size={16} />
+            <span>{resendMessage}</span>
           </div>
         )}
 
@@ -168,6 +212,7 @@ function Signup({ onToast }) {
                 onChange={(e) => setName(e.target.value)}
                 autoComplete="name"
                 autoFocus
+                disabled={loading}
               />
             </div>
           </div>
@@ -186,6 +231,7 @@ function Signup({ onToast }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
+                disabled={loading}
               />
             </div>
           </div>
@@ -215,6 +261,7 @@ function Signup({ onToast }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="new-password"
+                disabled={loading}
               />
             </div>
           </div>
@@ -233,6 +280,7 @@ function Signup({ onToast }) {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 autoComplete="new-password"
+                disabled={loading}
               />
             </div>
           </div>

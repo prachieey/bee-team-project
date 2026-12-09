@@ -32,10 +32,14 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-// Request interceptor: attach Bearer token so auth works even when browsers block third-party cookies
+const PUBLIC_AUTH_PATHS = ['/auth/signup', '/auth/login', '/auth/verify-email', '/auth/resend-verification'];
+
+// Request interceptor: attach Bearer token to non-public requests so auth works across origins
 api.interceptors.request.use((config) => {
+  const url = config.url || '';
+  const isPublicAuthRequest = PUBLIC_AUTH_PATHS.some((prefix) => url.startsWith(prefix));
   const token = getStoredToken();
-  if (token && !config.headers.Authorization) {
+  if (!isPublicAuthRequest && token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -48,7 +52,7 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       setStoredToken(null);
       const path = window.location.pathname;
-      if (path !== '/login' && path !== '/signup') {
+      if (path !== '/login' && path !== '/signup' && !path.startsWith('/verify-email')) {
         window.location.href = '/login';
       }
     }

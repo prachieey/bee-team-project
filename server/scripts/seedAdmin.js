@@ -78,8 +78,9 @@ async function seedAdmin() {
         existing.passwordHash = await bcrypt.hash(password, 12);
         changes.push('password reset');
       }
-      if (verifyExisting && !existing.emailVerifiedAt) {
-        existing.emailVerifiedAt = new Date();
+      if (verifyExisting && (!existing.emailVerifiedAt || !existing.isVerified)) {
+        existing.isVerified = true;
+        existing.emailVerifiedAt = existing.emailVerifiedAt || new Date();
         changes.push('email marked verified');
       }
       if (changes.length === 0) {
@@ -100,6 +101,7 @@ async function seedAdmin() {
         passwordHash,
         role: 'admin',
         isActive: true,
+        isVerified: true,
         emailVerifiedAt: new Date(),
       });
       console.log(`✅ Initial Admin account created for ${email}.`);

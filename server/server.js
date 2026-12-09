@@ -11,6 +11,7 @@ const path         = require('path');
 
 const connectDB    = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
+const { verifyEmailConnection } = require('./services/emailService');
 
 // ── Route imports ─────────────────────────────────────────────────────────────
 const authRoutes              = require('./routes/auth');
@@ -35,11 +36,26 @@ app.set('trust proxy', 1);
 
 // ── Global Middleware ─────────────────────────────────────────────────────────
 
-// CORS: allow requests from configured origins (comma-separated) with credentials (cookies)
-const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
-  .split(',')
-  .map((o) => o.trim().replace(/\/+$/, ''))
-  .filter(Boolean);
+// CORS: allow requests from configured origins (CLIENT_ORIGIN / FRONTEND_URL) with credentials (cookies)
+const rawOriginEntries = [
+  ...(process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : []),
+  ...(process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(',') : []),
+];
+const allowedOrigins = Array.from(
+  new Set(
+    (rawOriginEntries.length > 0 ? rawOriginEntries : ['http://localhost:5173'])
+      .map((entry) => {
+        const cleaned = entry.trim().replace(/\/+$/, '');
+        if (!cleaned) return '';
+        try {
+          return new URL(cleaned).origin;
+        } catch {
+          return cleaned;
+        }
+      })
+      .filter(Boolean)
+  )
+);
 
 app.use(
   cors({
@@ -106,7 +122,17 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`🚀 SettleUp server running on http://localhost:${PORT}`);
     console.log(`   Environment: ${process.env.NODE_ENV || 'development'}`);
-    console.log(`   Allowed origin: ${process.env.CLIENT_ORIGIN || 'http://localhost:5173'}`);
+    console.log(`   Allowed origins: ${allowedOrigins.join(', ')}`);
+
+    if (process.env.SMTP_HOST && process.env.NODE_ENV !== 'test') {
+      verifyEmailConnection()
+        .then(() => {
+          console.log(`✅ SMTP connection verified (${process.env.SMTP_HOST.trim()})`);
+        })
+        .catch((err) => {
+          console.warn(`⚠️  SMTP connection check failed: ${err.message}`);
+        });
+    }
   });
 }
 

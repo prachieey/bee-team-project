@@ -146,3 +146,67 @@ select:-webkit-autofill {
   box-shadow: inset 0 0 0 100px var(--surface) !important;
   -webkit-text-fill-color: var(--ink) !important;
 }
+
+.spin {
+  animation: auth-spin 1s linear infinite;
+}
+
+@keyframes auth-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.form-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 1.1rem;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.form-alert svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.form-alert.success {
+  background: var(--green-soft);
+  border-color: rgba(31, 107, 79, 0.28);
+  color: var(--green-deep);
+}
+
+.form-alert.error {
+  background: var(--pink-tint);
+  border-color: rgba(194, 59, 46, 0.28);
+  color: var(--red-deep);
+}
+
+.auth-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 0.88rem;
+}
+
+.auth-cta-link {
+  text-decoration: none;
+  margin-top: 0.5rem;
+}
+
+.auth-helper-note {
+  margin: 0.85rem 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  text-align: center;
+  line-height: 1.45;
+}

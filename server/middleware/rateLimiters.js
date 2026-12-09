@@ -11,10 +11,25 @@ const genericResendResponse = (_req, res) => {
   });
 };
 
+const signupRateLimitResponse = (_req, res) => {
+  res.status(429).json({
+    success: false,
+    message: 'Too many signup attempts from this IP. Please try again later.',
+  });
+};
+
 const normalizeEmailKey = (req) => {
   const email = req.body?.email;
   return `email:${typeof email === 'string' ? email.toLowerCase().trim() : ''}`;
 };
+
+const signupIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: signupRateLimitResponse,
+});
 
 const resendIpLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -33,4 +48,8 @@ const resendEmailLimiter = rateLimit({
   handler: genericResendResponse,
 });
 
-module.exports = { resendIpLimiter, resendEmailLimiter };
+module.exports = {
+  signupIpLimiter,
+  resendIpLimiter,
+  resendEmailLimiter,
+};
