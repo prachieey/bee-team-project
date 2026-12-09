@@ -22,8 +22,10 @@ const financialInsightsRoutes = require('./routes/financialInsights');
 const budgetRoutes            = require('./routes/budgets');
 const savingsGoalRoutes       = require('./routes/savingsGoals');
 
-// ── Connect to MongoDB Atlas ──────────────────────────────────────────────────
-connectDB();
+// ── Connect to MongoDB Atlas (eagerly in local mode; per-request cached in serverless) ─
+if (!process.env.VERCEL) {
+  connectDB();
+}
 
 // ── Initialize Express ────────────────────────────────────────────────────────
 const app = express();
@@ -62,6 +64,17 @@ app.use(cookieParser());          // Parse cookies
 
 // Serve uploaded receipt images statically
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Ensure MongoDB connection is ready before handling API routes (critical for serverless cold starts)
+app.use('/api', async (req, _res, next) => {
+  if (req.path === '/health') return next();
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 // ── API Routes ────────────────────────────────────────────────────────────────
 app.use('/api/auth',               authRoutes);
